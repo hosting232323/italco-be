@@ -53,6 +53,8 @@
         FRONTEND_URL=${FRONTEND_URL:-}
         BACKUP_TIMES=${BACKUP_TIMES:-00:00 06:00 12:00 18:00}
         CHECKS_TIMES=${CHECKS_TIMES:-09:15}
+        PHOTO_ARCHIVE_TIMES=${PHOTO_ARCHIVE_TIMES-03:30}
+        PHOTO_ARCHIVE_DAY=${PHOTO_ARCHIVE_DAY:-sun}
       EOF
 
       # L'immagine si costruisce qui, sullo stesso runner che la avvia: niente
@@ -160,7 +162,9 @@
       # Lavori programmati in un container a parte, ${SERVICE}-jobs (jobs.sh,
       # orari in ora italiana): backup di database e cartella prod
       # (python -m src.backup) agli orari di BACKUP_TIMES e check
-      # (python -m src.checks) a quelli di CHECKS_TIMES. Stessa immagine, env e
+      # (python -m src.checks) a quelli di CHECKS_TIMES, e una volta a settimana
+      # (PHOTO_ARCHIVE_DAY, alle PHOTO_ARCHIVE_TIMES) l'archivio delle foto oltre
+      # i 24 mesi (python -m src.photo_archive). Stessa immagine, env e
       # rete dell'API, piu' i volumi del backup, ma niente porte ne' router di
       # Traefik. Gli endpoint /internal-backup, /folder-backup e /checks non ci
       # sono piu': cron-job.org non serve.
@@ -200,7 +204,7 @@
           -v /opt/docker-ssh:/root/.ssh:ro \
           --label "traefik.enable=false" \
           "$IMAGE" sh jobs.sh
-        echo "Container dei lavori ${SERVICE}-jobs avviato (BACKUP_TIMES: ${BACKUP_TIMES:-00:00 06:00 12:00 18:00}, CHECKS_TIMES: ${CHECKS_TIMES:-09:15}, ora italiana)"
+        echo "Container dei lavori ${SERVICE}-jobs avviato (BACKUP_TIMES: ${BACKUP_TIMES:-00:00 06:00 12:00 18:00}, CHECKS_TIMES: ${CHECKS_TIMES:-09:15}, archivio foto: ${PHOTO_ARCHIVE_DAY:-sun} ${PHOTO_ARCHIVE_TIMES-03:30}, ora italiana)"
       fi
       echo "✅ Deploy completato su ${SERVICE}-${NEXT} (Host: ${PUBLIC_HOST_PIPELINE})"
 

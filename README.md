@@ -116,7 +116,8 @@ Comportamento da sapere:
 `deploy_prod` (solo lui: `BACKUP_CONTAINER: "1"`) avvia accanto all'API il container `${SERVICE}-jobs`, dalla stessa immagine, con gli stessi `env_file` e rete, senza router Traefik. Il suo comando è `jobs.sh`: dorme fino al prossimo orario e lancia il lavoro che cade a quell'ora (se backup e check cadono nello stesso minuto, prima il backup):
 
 - agli orari di `BACKUP_TIMES`, `python -m src.backup` (`src/backup.py`): dump del database (controllato con `pg_restore` prima dell'invio) e backup di `STATIC_FOLDER/prod` verso la macchina di backup (`db_backup` e `folder_backup` di generic-lib, `server=True`), aspettando che finiscano. Un errore lo segnala generic-lib su Telegram;
-- agli orari di `CHECKS_TIMES`, `python -m src.checks` (`src/checks.py`): report su Telegram dei dati corrotti e dei file che non tornano fra database e `STATIC_FOLDER`. Un errore arriva su Telegram come traccia.
+- agli orari di `CHECKS_TIMES`, `python -m src.checks` (`src/checks.py`): report su Telegram dei dati corrotti e dei file che non tornano fra database e `STATIC_FOLDER`. Un errore arriva su Telegram come traccia;
+- una volta a settimana (`PHOTO_ARCHIVE_DAY`, alle `PHOTO_ARCHIVE_TIMES`), `python -m src.photo_archive` (`src/photo_archive.py`): archivio delle foto oltre i 24 mesi, vedi la sezione sotto. Gira sotto il lock del backup.
 
 Nel log del container resta una riga per lavoro (terminato o fallito); un lavoro fallito non ferma il ciclo, si riprova al suo orario dopo.
 
@@ -124,12 +125,14 @@ Nel log del container resta una riga per lavoro (terminato o fallito); un lavoro
 | --- | --- | --- |
 | `BACKUP_TIMES` | `00:00 06:00 12:00 18:00` | orari `HH:MM` dei backup separati da spazi, in ora italiana; quelli non validi vengono ignorati |
 | `CHECKS_TIMES` | `09:15` | orari `HH:MM` dei check, stesse regole |
+| `PHOTO_ARCHIVE_TIMES` | `03:30` | orari `HH:MM` dell'archivio foto, nel giorno di `PHOTO_ARCHIVE_DAY`; definita ma vuota spegne l'archivio |
+| `PHOTO_ARCHIVE_DAY` | `sun` | giorno della settimana dell'archivio foto (`mon`..`sun`) |
 | `BACKUP_TZ` | `Europe/Rome` | fuso di entrambi gli orari: restano gli stessi anche con l'ora legale |
 | `BACKUP_FOLDER` | — | senza, il deploy non avvia il container |
 
-### Archivio foto (a mano, sul server)
+### Archivio foto (settimanale; a mano per le prove)
 
-`python -m src.photo_archive` (`src/photo_archive.py`) sposta le foto con `created_at` oltre `PHOTO_ARCHIVE_DAYS` (730, due anni) da `STATIC_FOLDER/prod/photos` a un repository restic a parte, `<BACKUP_FOLDER>/photo-archive`, cifrato con la stessa `RESTIC_PASSWORD` e **senza `forget`**: non scade. Un file esce dal disco solo dopo che lo snapshot è stato riletto e la dimensione combacia, altrimenti il giro si ferma senza cancellare niente. La riga `Photo` resta con `archived_at`: le liste foto di un ordine e i check la ignorano. Al massimo `PHOTO_ARCHIVE_MAX` (500) foto per giro; il riepilogo arriva su Telegram.
+Il container dei lavori lo lancia una volta a settimana (domenica alle 03:30, vedi `PHOTO_ARCHIVE_DAY` e `PHOTO_ARCHIVE_TIMES`); i comandi qui sotto servono per lanciarlo o provarlo a mano. `python -m src.photo_archive` (`src/photo_archive.py`) sposta le foto con `created_at` oltre `PHOTO_ARCHIVE_DAYS` (730, due anni) da `STATIC_FOLDER/prod/photos` a un repository restic a parte, `<BACKUP_FOLDER>/photo-archive`, cifrato con la stessa `RESTIC_PASSWORD` e **senza `forget`**: non scade. Un file esce dal disco solo dopo che lo snapshot è stato riletto e la dimensione combacia, altrimenti il giro si ferma senza cancellare niente. La riga `Photo` resta con `archived_at`: le liste foto di un ordine e i check la ignorano. Al massimo `PHOTO_ARCHIVE_MAX` (500) foto per giro; il riepilogo arriva su Telegram.
 
 ```
 docker exec <container> python -m src.photo_archive --dry-run
