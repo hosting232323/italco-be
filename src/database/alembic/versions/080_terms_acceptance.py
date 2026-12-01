@@ -1,13 +1,13 @@
 """terms acceptance
 
-Revision ID: 081
+Revision ID: 080
 Revises: 079
-Create Date: 2026-11-27 12:00:00.000000
+Create Date: 2026-12-01 12:00:00.000000
 
 Accettazione dei Termini d'uso da parte dell'admin di ogni attività, con
 l'approvazione specifica delle clausole vessatorie (artt. 1341-1342 c.c.):
 una riga per ogni accettazione, con utente, attività, versione dei termini e
-data (created_at). Nessun backfill: le attività esistenti accettano al primo
+data (created_at) e IP di chi ha accettato. Nessun backfill: le attività esistenti accettano al primo
 accesso dell'admin.
 """
 
@@ -17,7 +17,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = '081'
+revision: str = '080'
 down_revision: Union[str, None] = '079'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -32,6 +32,7 @@ def upgrade() -> None:
     sa.Column('company_id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('terms_version', sa.String(), nullable=False),
+    sa.Column('ip', sa.String(), nullable=True),
     sa.Column('specific_clauses_approved', sa.Boolean(), server_default='true', nullable=False),
     sa.ForeignKeyConstraint(['company_id'], ['company.id']),
     sa.ForeignKeyConstraint(['user_id'], ['user.id']),

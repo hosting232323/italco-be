@@ -3,12 +3,16 @@
 import pytest
 
 from database_api import Session
+from database_api.operations import create
 
 from src.database.enum import UserRole
 from src.database.schema import TermsAcceptance
-from src.end_points.terms import TERMS_VERSION
+from src.database.queries import TERMS_VERSION
 
 from tests.unit.factories import auth_header, create_user
+
+
+pytestmark = pytest.mark.real_terms
 
 
 @pytest.fixture
@@ -34,6 +38,7 @@ def test_admin_accepts_and_the_acceptance_is_stored(db, client, admin):
   with Session() as session:
     row = session.query(TermsAcceptance).one()
     assert (row.user_id, row.company_id, row.terms_version) == (admin.id, db.id, TERMS_VERSION)
+    assert row.ip
     assert row.created_at is not None
 
 
@@ -53,3 +58,21 @@ def test_only_the_admin_can_accept(db, client):
 
   assert client.post('/terms', json={}, headers=auth_header(delivery)).status_code == 403
   assert client.get('/terms', headers=auth_header(delivery)).status_code == 403
+
+
+def test_the_api_is_blocked_until_the_company_accepts(db, client, admin):
+  operator = create_user(UserRole.OPERATOR)
+
+  blocked = client.get('/users', headers=auth_header(operator)).get_json()
+  assert blocked['status'] == 'terms_not_accepted'
+
+  accept(client, admin)
+
+  assert client.get('/users', headers=auth_header(operator)).get_json()['status'] != 'terms_not_accepted'
+
+
+def test_an_acceptance_of_another_version_does_not_count(db, client, admin):
+  create(TermsAcceptance, {'user_id': admin.id, 'terms_version': '2020-01-01', 'specific_clauses_approved': True})
+
+  assert client.get('/terms', headers=auth_header(admin)).get_json()['accepted'] is False
+  assert client.get('/users', headers=auth_header(admin)).get_json()['status'] == 'terms_not_accepted'

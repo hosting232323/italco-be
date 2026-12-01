@@ -136,6 +136,7 @@ class TermsAcceptance(BaseItalcoEntity):
 
   user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
   terms_version = Column(String, nullable=False)
+  ip = Column(String)
   specific_clauses_approved = Column(Boolean, nullable=False, default=True, server_default='true')
 
 

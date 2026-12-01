@@ -11,6 +11,7 @@ from ..database.queries import (
   is_automatic_planning_enabled,
   is_automatic_payment_enabled,
   is_company_blocked,
+  has_accepted_current_terms,
 )
 from ..database.schema import User, UserSession
 
@@ -61,6 +62,7 @@ def flask_session_authentication(
   automatic_planning_required: bool = False,
   automatic_payment_required: bool = False,
   blocked_allowed: bool = False,
+  terms_exempt: bool = False,
 ):
   """Autenticazione access/refresh e risoluzione del tenant attivo.
 
@@ -84,6 +86,12 @@ def flask_session_authentication(
   come i moduli spenti: il client http condiviso scarta i 403 senza leggerne il body)
   a tutti i suoi utenti. blocked_allowed=True lascia passare gli endpoint che servono a
   uscirne (lettura dell'attività, abbonamento): il super admin non è mai bloccato.
+
+  Finché l'admin non ha accettato la versione corrente dei Termini d'uso (tabella
+  terms_acceptance) l'attività risponde status 'terms_not_accepted' (HTTP 200, per lo
+  stesso motivo) a tutti i suoi utenti: la finestra del frontend è solo cosmetica.
+  terms_exempt=True lascia liberi gli endpoint dell'accettazione; refresh e logout non
+  passano da qui. Le attività già bloccate restano 'company_blocked': il blocco vince.
   """
 
   def decorator(func):
@@ -105,6 +113,9 @@ def flask_session_authentication(
 
       if user.role != UserRole.SUPER_ADMIN and not blocked_allowed and is_company_blocked(company_id):
         return {'status': 'company_blocked', 'message': 'Attività bloccata'}
+
+      if user.role != UserRole.SUPER_ADMIN and not terms_exempt and not has_accepted_current_terms(company_id):
+        return {'status': 'terms_not_accepted', 'message': "Termini d'uso da accettare"}
 
       if rae_required and not is_rae_enabled(company_id):
         return {'status': 'ko', 'message': 'Modulo RAEE non attivo per questa attività'}
