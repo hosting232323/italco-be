@@ -6,15 +6,28 @@ dei JPG finti e un repository restic, e prova le funzioni vere del modulo
 (prepare_repository, backup_files, list_snapshot) e il confronto che decide
 se un file si puo' cancellare. Esce con codice 1 se qualcosa non torna.
 
-Sul server, nel container del test (restic e' nell'immagine):
+Sul server, nel container del test (restic e' nell'immagine). Lanciato per
+percorso, Python non ha /app nel path: serve PYTHONPATH.
 
-  docker exec <container> python scripts/check_photo_archive.py
-  docker exec <container> python scripts/check_photo_archive.py --sftp
+  docker exec -e PYTHONPATH=/app <container> python scripts/check_photo_archive.py
 
 Senza opzioni il repository e' locale al container. Con --sftp e' un
 repository di prova, <BACKUP_FOLDER>/photo-archive-collaudo, sulla macchina di
 backup: prova accesso SFTP, chiavi e permessi come in produzione, senza toccare
 il vero photo-archive. Va tolto a mano a fine prova.
+
+Il container dell'API non monta le chiavi SSH (solo italco-be-jobs lo fa): per
+--sftp si usa un container usa e getta con le variabili del container e le
+chiavi, e il file con le variabili (segreti) si cancella subito dopo:
+
+  docker exec <container> env > /tmp/envtest && chmod 600 /tmp/envtest
+  docker run --rm --env-file /tmp/envtest -e PYTHONPATH=/app \\
+    -v /opt/docker-ssh:/root/.ssh:ro --network web <immagine> \\
+    python scripts/check_photo_archive.py --sftp
+  rm -f /tmp/envtest
+
+Ogni comando ha un timeout (RESTIC_TIMEOUT, 120 s): senza chiavi SSH restic
+resterebbe in attesa di una password che nessuno puo' dare.
 """
 
 import hashlib
@@ -31,6 +44,19 @@ from src import photo_archive
 
 
 failures = []
+
+RESTIC_TIMEOUT = 120
+
+
+def run_with_timeout(original):
+  def run(*args, **kwargs):
+    kwargs.setdefault('timeout', RESTIC_TIMEOUT)
+    return original(*args, **kwargs)
+
+  return run
+
+
+subprocess.run = run_with_timeout(subprocess.run)
 
 
 def check(name, condition):
