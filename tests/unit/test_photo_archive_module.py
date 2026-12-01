@@ -142,6 +142,20 @@ def test_caps_the_photos_per_run(db, photos_folder, restic, monkeypatch):
   assert len(archived_ids()) == 2
 
 
+def test_missing_photos_do_not_use_up_the_cap(db, photos_folder, restic, monkeypatch):
+  monkeypatch.setattr(photo_archive, 'PHOTO_ARCHIVE_MAX', 2)
+  order = create_order()
+  for number in range(3):
+    create(Photo, {'order_id': order.id, 'link': f'http://x/order/photos/gone{number}.jpg', 'created_at': OLD})
+  for number in range(3):
+    create_photo(order, photos_folder, f'{number}.jpg', OLD)
+
+  photo_archive.archive_photos()
+
+  assert len(restic['backed_up']) == 2
+  assert len(archived_ids()) == 2
+
+
 def test_does_nothing_without_old_photos(db, photos_folder, restic):
   order = create_order()
   create_photo(order, photos_folder, '1.jpg', RECENT)

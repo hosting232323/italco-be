@@ -68,13 +68,7 @@ def prepare_repository(env):
 
 
 def select_photos(session, cutoff):
-  return (
-    session.query(Photo)
-    .filter(Photo.archived_at.is_(None), Photo.created_at < cutoff)
-    .order_by(Photo.id)
-    .limit(PHOTO_ARCHIVE_MAX)
-    .all()
-  )
+  return session.query(Photo).filter(Photo.archived_at.is_(None), Photo.created_at < cutoff).order_by(Photo.id).all()
 
 
 def photo_path(photo):
@@ -120,8 +114,12 @@ def archive_photos(dry_run=False, keep_files=False):
     photos = select_photos(session, cutoff)
     candidates = [(photo.id, photo_path(photo)) for photo in photos]
 
-  present = [(photo_id, path) for photo_id, path in candidates if os.path.isfile(path)]
-  missing = len(candidates) - len(present)
+  # Il tetto si applica ai file che ci sono: quelli gia' assenti dal disco (ce ne
+  # sono di noti, missing_photos.txt) restano selezionati a ogni giro e, contati
+  # prima, occuperebbero il tetto impedendo di archiviare le altre.
+  on_disk = [(photo_id, path) for photo_id, path in candidates if os.path.isfile(path)]
+  missing = len(candidates) - len(on_disk)
+  present = on_disk[:PHOTO_ARCHIVE_MAX]
   size = sum(os.path.getsize(path) for _, path in present)
   label = f"{len(present)} foto ({size / 1024 / 1024:.1f} MB), {missing} gia' assenti dal disco"
 
