@@ -363,6 +363,8 @@ def delete_order(user: User, order_id: int):
       }
 
     for photo in order.photo:
+      if photo.archived_at:
+        continue
       session.delete_file(photo.link.rsplit('/', 1)[-1], STATIC_FOLDER, subfolder='photos')
     delete(order, session=session)
     session.commit()

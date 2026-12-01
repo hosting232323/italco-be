@@ -127,6 +127,17 @@ Nel log del container resta una riga per lavoro (terminato o fallito); un lavoro
 | `BACKUP_TZ` | `Europe/Rome` | fuso di entrambi gli orari: restano gli stessi anche con l'ora legale |
 | `BACKUP_FOLDER` | — | senza, il deploy non avvia il container |
 
+### Archivio foto (a mano, sul server)
+
+`python -m src.photo_archive` (`src/photo_archive.py`) sposta le foto con `created_at` oltre `PHOTO_ARCHIVE_DAYS` (730, due anni) da `STATIC_FOLDER/prod/photos` a un repository restic a parte, `<BACKUP_FOLDER>/photo-archive`, cifrato con la stessa `RESTIC_PASSWORD` e **senza `forget`**: non scade. Un file esce dal disco solo dopo che lo snapshot è stato riletto e la dimensione combacia, altrimenti il giro si ferma senza cancellare niente. La riga `Photo` resta con `archived_at`: le liste foto di un ordine e i check la ignorano. Al massimo `PHOTO_ARCHIVE_MAX` (500) foto per giro; il riepilogo arriva su Telegram.
+
+```
+docker exec <container> python -m src.photo_archive --dry-run
+docker exec <container> flock /tmp/italco-backup.lock python -m src.photo_archive
+```
+
+Per riavere una foto: `restic -r sftp:<BACKUP_SSH_CONFIG>:<BACKUP_FOLDER>/photo-archive restore latest --target <cartella> --include <percorso>` (`restic snapshots` e `restic ls` per cercarla), poi rimetterla in `STATIC_FOLDER/prod/photos` e azzerare `photo.archived_at`.
+
 - Ogni lavoro gira sotto il suo lock. Lancio a mano, senza sovrapporsi a quello programmato (sul server di produzione):
   - backup: `docker exec <SERVICE>-jobs flock /tmp/italco-backup.lock python -m src.backup`
   - check: `docker exec <SERVICE>-jobs flock /tmp/italco-checks.lock python -m src.checks`

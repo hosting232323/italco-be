@@ -268,3 +268,14 @@ def test_get_all_histories_by_order_id_is_ordered(db):
 
   assert [h.status['value'] for h in histories if h.status['type'] == 'status'] == ['Acquired', 'Booked']
   assert all(isinstance(h, History) for h in histories)
+
+
+def test_get_order_photos_skips_archived_photos(db):
+  from datetime import datetime, timezone
+  from src.database.schema import Photo
+
+  order = create_order()
+  create(Photo, {'order_id': order.id, 'link': 'http://x/1.jpg'})
+  create(Photo, {'order_id': order.id, 'link': 'http://x/2.jpg', 'archived_at': datetime.now(timezone.utc)})
+
+  assert [photo.link for photo in get_order_photos(order.id)] == ['http://x/1.jpg']

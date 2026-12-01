@@ -476,6 +476,9 @@ class Photo(BaseItalcoEntity):
 
   link = Column(String, nullable=False)
   order_id = Column(Integer, ForeignKey('order.id'), nullable=False)
+  # Valorizzata da src/photo_archive.py quando il file passa nell'archivio
+  # restic: su disco non c'e' piu', la riga resta.
+  archived_at = Column(DateTime(timezone=True))
 
   order = relationship('Order', back_populates='photo')
 

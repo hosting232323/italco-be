@@ -214,7 +214,7 @@ def add_service(
 
 def get_order_photos(order_id: int) -> list[Photo]:
   with Session() as session:
-    return session.query(Photo).filter(Photo.order_id == order_id).all()
+    return session.query(Photo).filter(Photo.order_id == order_id, Photo.archived_at.is_(None)).all()
 
 
 def get_selling_point(order: Order) -> User:

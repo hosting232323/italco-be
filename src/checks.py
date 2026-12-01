@@ -90,7 +90,10 @@ def database_integrity_test():
 
 def get_all_photos() -> list[str]:
   with Session() as session:
-    return [row.link.rsplit('/', 1)[-1] for row in session.query(Photo).filter(Photo.id.not_in(MISSING_PHOTOS)).all()]
+    return [
+      row.link.rsplit('/', 1)[-1]
+      for row in session.query(Photo).filter(Photo.id.not_in(MISSING_PHOTOS), Photo.archived_at.is_(None)).all()
+    ]
 
 
 def get_all_documents(model) -> list[str]:
