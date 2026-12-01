@@ -82,6 +82,18 @@ def test_dry_run_touches_nothing(db, photos_folder, restic):
   assert 'prova' in restic['messages'][0]
 
 
+def test_keep_files_copies_and_verifies_without_deleting(db, photos_folder, restic):
+  order = create_order()
+  create_photo(order, photos_folder, '1.jpg', OLD)
+
+  photo_archive.archive_photos(keep_files=True)
+
+  assert restic['backed_up'] == [os.path.join(photos_folder, '1.jpg')]
+  assert os.path.exists(os.path.join(photos_folder, '1.jpg'))
+  assert archived_ids() == set()
+  assert 'niente cancellato' in restic['messages'][0]
+
+
 def test_keeps_everything_when_the_snapshot_is_incomplete(db, photos_folder, restic, monkeypatch):
   order = create_order()
   create_photo(order, photos_folder, '1.jpg', OLD)

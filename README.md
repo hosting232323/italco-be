@@ -133,8 +133,11 @@ Nel log del container resta una riga per lavoro (terminato o fallito); un lavoro
 
 ```
 docker exec <container> python -m src.photo_archive --dry-run
+docker exec <container> flock /tmp/italco-backup.lock python -m src.photo_archive --keep-files
 docker exec <container> flock /tmp/italco-backup.lock python -m src.photo_archive
 ```
+
+`--keep-files` è il giro di collaudo: copia e verifica nel repository ma non cancella dal disco né segna `archived_at`, così si può provare un restore vero prima di cancellare. Si abbina a `PHOTO_ARCHIVE_MAX` piccolo.
 
 Per riavere una foto: `restic -r sftp:<BACKUP_SSH_CONFIG>:<BACKUP_FOLDER>/photo-archive restore latest --target <cartella> --include <percorso>` (`restic snapshots` e `restic ls` per cercarla), poi rimetterla in `STATIC_FOLDER/prod/photos` e azzerare `photo.archived_at`.
 

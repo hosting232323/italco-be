@@ -101,11 +101,11 @@ def list_snapshot(tag, env):
   return files
 
 
-def run_archive(dry_run=False):
+def run_archive(dry_run=False, keep_files=False):
   started_at = time.monotonic()
   before = set(threading.enumerate())
   try:
-    summary = archive_photos(dry_run)
+    summary = archive_photos(dry_run, keep_files)
   except Exception:
     send_telegram_error(traceback.format_exc(), endpoint=False)
     raise
@@ -114,7 +114,7 @@ def run_archive(dry_run=False):
   logger.info('photo archive: %s in %ds', summary, round(time.monotonic() - started_at))
 
 
-def archive_photos(dry_run=False):
+def archive_photos(dry_run=False, keep_files=False):
   cutoff = datetime.now(timezone.utc) - timedelta(days=PHOTO_ARCHIVE_DAYS)
   with Session() as session:
     photos = select_photos(session, cutoff)
@@ -145,6 +145,13 @@ def archive_photos(dry_run=False):
       'non cancello niente'
     )
 
+  if keep_files:
+    # Il giro di collaudo: copiato e riletto, ma il disco e il database restano
+    # come sono. Il giro dopo rifa la selezione: restic non ricopia cio' che ha gia'.
+    summary = f'{label}; copiate e verificate {len(verified)}, niente cancellato, snapshot {tag}'
+    send_telegram_message(f'**🗄️ Archivio foto (copia di prova, niente cancellato)**\n{summary}')
+    return summary
+
   # Prima la data nel database, poi i file: se la cancellazione si interrompe
   # restano file in piu' su disco (li vede il check), mai foto perse.
   with Session() as session:
@@ -170,7 +177,12 @@ if __name__ == '__main__':
 
   parser = argparse.ArgumentParser(description="Archivia le foto piu' vecchie di PHOTO_ARCHIVE_DAYS.")
   parser.add_argument('--dry-run', action='store_true', help="conta e basta, non copia ne' cancella")
+  parser.add_argument(
+    '--keep-files',
+    action='store_true',
+    help="copia nel repository e verifica, ma non cancella dal disco ne' segna archived_at",
+  )
   arguments = parser.parse_args()
   logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
   set_database(DATABASE_URL)
-  run_archive(arguments.dry_run)
+  run_archive(arguments.dry_run, arguments.keep_files)
