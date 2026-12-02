@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from database_api import Session, scope
 from api.users.security import hash_password
+from api.rate_limit import LOCK_FREE_ATTEMPTS, TOO_MANY_MESSAGE
 from database_api.operations import get_by_id, update
 
 import src.end_points.users as users_endpoints
@@ -663,3 +664,23 @@ def test_save_user_info_rejects_a_user_of_another_company(client, db):
   assert response.get_json() == {'status': 'ko', 'message': 'Utente non trovato'}
   with scope(company_id=None), Session() as session:
     assert session.query(CustomerUserInfo).filter_by(user_id=foreign_customer.id).count() == 0
+
+
+def test_login_locks_the_account_after_repeated_failures(client):
+  create_user(UserRole.ADMIN, nickname='bloccato', password=hash_password('pw'))
+  for _ in range(LOCK_FREE_ATTEMPTS):
+    response = client.post('/user/login', json={'email': 'bloccato', 'password': 'sbagliata'})
+    assert response.get_json()['message'] == 'Credenziali errate'
+
+  response = client.post('/user/login', json={'email': 'bloccato', 'password': 'pw'})
+
+  assert response.get_json() == {'status': 'ko', 'message': TOO_MANY_MESSAGE}
+
+
+def test_unknown_nickname_is_locked_like_an_existing_one(client):
+  for _ in range(LOCK_FREE_ATTEMPTS):
+    client.post('/user/login', json={'email': 'inesistente', 'password': 'pw'})
+
+  response = client.post('/user/login', json={'email': 'inesistente', 'password': 'pw'})
+
+  assert response.get_json() == {'status': 'ko', 'message': TOO_MANY_MESSAGE}
