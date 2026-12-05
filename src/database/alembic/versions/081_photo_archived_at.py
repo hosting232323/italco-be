@@ -1,7 +1,7 @@
 """photo.archived_at
 
-Revision ID: 080
-Revises: 079
+Revision ID: 081
+Revises: 080
 Create Date: 2026-12-01 10:00:00.000000
 
 Le foto piu' vecchie di PHOTO_ARCHIVE_DAYS vengono spostate da STATIC_FOLDER a
@@ -16,8 +16,8 @@ from typing import Sequence, Union
 from alembic import op
 
 
-revision: str = '080'
-down_revision: Union[str, None] = '079'
+revision: str = '081'
+down_revision: Union[str, None] = '080'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
