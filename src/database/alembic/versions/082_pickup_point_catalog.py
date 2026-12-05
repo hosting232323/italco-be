@@ -1,6 +1,7 @@
 """catalogo unificato dei punti di ritiro
 
-079
+Revision ID: 082
+Revises: 080
 Create Date: 2026-11-18 10:00:00.000000
 
 pickup_point: indirizzi di ritiro condivisi fra i clienti. Ogni collection_point
@@ -16,8 +17,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = '080'
-down_revision: Union[str, None] = '079'
+revision: str = '082'
+down_revision: Union[str, None] = '080'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
