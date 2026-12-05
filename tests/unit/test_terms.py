@@ -60,19 +60,28 @@ def test_only_the_admin_can_accept(db, client):
   assert client.get('/terms', headers=auth_header(delivery)).status_code == 403
 
 
-def test_the_api_is_blocked_until_the_company_accepts(db, client, admin):
-  operator = create_user(UserRole.OPERATOR)
+def status_of(response):
+  body = response.get_json()
+  return body.get('status') if isinstance(body, dict) else None
 
-  blocked = client.get('/users', headers=auth_header(operator)).get_json()
-  assert blocked['status'] == 'terms_not_accepted'
+
+def test_the_admin_is_blocked_until_the_company_accepts(db, client, admin):
+  assert status_of(client.get('/user', headers=auth_header(admin))) == 'terms_not_accepted'
 
   accept(client, admin)
 
-  assert client.get('/users', headers=auth_header(operator)).get_json()['status'] != 'terms_not_accepted'
+  assert status_of(client.get('/user', headers=auth_header(admin))) != 'terms_not_accepted'
+
+
+@pytest.mark.parametrize('role', [UserRole.OPERATOR, UserRole.DELIVERY])
+def test_other_roles_keep_working_before_the_acceptance(db, client, role):
+  user = create_user(role)
+
+  assert status_of(client.get('/user', headers=auth_header(user))) != 'terms_not_accepted'
 
 
 def test_an_acceptance_of_another_version_does_not_count(db, client, admin):
   create(TermsAcceptance, {'user_id': admin.id, 'terms_version': '2020-01-01', 'specific_clauses_approved': True})
 
   assert client.get('/terms', headers=auth_header(admin)).get_json()['accepted'] is False
-  assert client.get('/users', headers=auth_header(admin)).get_json()['status'] == 'terms_not_accepted'
+  assert status_of(client.get('/user', headers=auth_header(admin))) == 'terms_not_accepted'

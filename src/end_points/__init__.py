@@ -87,9 +87,11 @@ def flask_session_authentication(
   a tutti i suoi utenti. blocked_allowed=True lascia passare gli endpoint che servono a
   uscirne (lettura dell'attività, abbonamento): il super admin non è mai bloccato.
 
-  Finché l'admin non ha accettato la versione corrente dei Termini d'uso (tabella
-  terms_acceptance) l'attività risponde status 'terms_not_accepted' (HTTP 200, per lo
-  stesso motivo) a tutti i suoi utenti: la finestra del frontend è solo cosmetica.
+  Finché l'attività non ha accettato la versione corrente dei Termini d'uso (tabella
+  terms_acceptance) i suoi admin ricevono status 'terms_not_accepted' (HTTP 200, per lo
+  stesso motivo): la finestra del frontend è solo cosmetica. Il blocco tocca solo l'admin,
+  che è chi accetta per l'attività: corrieri, operatori e clienti continuano a lavorare,
+  così un'attività che non ha ancora accettato non ferma le consegne.
   terms_exempt=True lascia liberi gli endpoint dell'accettazione; refresh e logout non
   passano da qui. Le attività già bloccate restano 'company_blocked': il blocco vince.
   """
@@ -114,7 +116,7 @@ def flask_session_authentication(
       if user.role != UserRole.SUPER_ADMIN and not blocked_allowed and is_company_blocked(company_id):
         return {'status': 'company_blocked', 'message': 'Attività bloccata'}
 
-      if user.role != UserRole.SUPER_ADMIN and not terms_exempt and not has_accepted_current_terms(company_id):
+      if user.role == UserRole.ADMIN and not terms_exempt and not has_accepted_current_terms(company_id):
         return {'status': 'terms_not_accepted', 'message': "Termini d'uso da accettare"}
 
       if rae_required and not is_rae_enabled(company_id):
