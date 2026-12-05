@@ -9,7 +9,6 @@ from sqlalchemy import (
   Text,
   Float,
   Integer,
-  BigInteger,
   LargeBinary,
   ForeignKey,
   Boolean,
@@ -22,6 +21,7 @@ from sqlalchemy import (
 )
 
 from database_api import BaseEntity
+from api.rate_limit import BaseRateLimitCounter
 from .enum import UserRole, OrderStatus, OrderType, ScheduleType, ScheduleItemUserType, EuronicsStatus, RaeStatus
 
 
@@ -172,14 +172,8 @@ class UserSession(BaseEntity):
   family_id = Column(String, nullable=False, index=True)
 
 
-class RateLimitCounter(BaseEntity):
+class RateLimitCounter(BaseRateLimitCounter):
   __tablename__ = 'rate_limit_counter'
-  __table_args__ = (UniqueConstraint('scope', 'ip', 'bucket_start', name='uq_rate_limit_counter_scope_ip_bucket'),)
-
-  scope = Column(String, nullable=False)
-  ip = Column(String, nullable=False)
-  bucket_start = Column(BigInteger, nullable=False)
-  attempts = Column(Integer, nullable=False, default=0)
 
 
 class DeliveryUserInfo(BaseItalcoEntity):

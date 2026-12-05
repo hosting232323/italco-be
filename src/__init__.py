@@ -7,7 +7,7 @@ from flask_cors import CORS
 
 from api.settings import IS_DEV, TELEGRAM_TOKEN
 from api.telegram import send_telegram_message
-from .rate_limit import client_ip, rate_limited
+from .rate_limit import limiter
 from .error_handling import register_client_error_handlers
 from api import register_flask_hooks, PrefixMiddleware
 
@@ -184,7 +184,7 @@ def delivery_app_error_report():
   # Rapporto di un errore non gestito dell'app corrieri (ErrorReporter in
   # delivery-app). Nessuna autenticazione, come /delivery-app/min-version, e
   # nessuna tabella: finisce nel log del servizio, una riga per rapporto.
-  if rate_limited(client_ip(), 'delivery-app-error-report', DELIVERY_APP_ERROR_REPORTS_PER_HOUR_PER_IP):
+  if limiter.too_many_requests('delivery-app-error-report', DELIVERY_APP_ERROR_REPORTS_PER_HOUR_PER_IP):
     return {'status': 'ko', 'message': 'Troppi rapporti, riprova più tardi'}, 429
 
   body = request.get_json(silent=True)
