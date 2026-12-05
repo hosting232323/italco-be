@@ -48,23 +48,105 @@ def get_province_by_cap(cap: str) -> str:
   return province
 
 
-# Comuni a CAP unico per cui i dati OpenStreetMap di Nominatim non riportano
-# alcun postcode (ne' sul comune ne' sulle sue vie): senza questo ripiego
-# l'import dei PDF fallisce.
+# Comuni a CAP unico per cui Nominatim non da' il CAP giusto: i piccoli comuni
+# hanno spesso il CAP plurimo della provincia (70010, 73020, ...) che
+# OpenStreetMap non riporta, e il ripiego sul reverse geocoding restituisce il
+# CAP di una via del comune vicino (Capurso -> 70019 di Triggiano, Valenzano ->
+# 70129 di Bari) o nessun CAP (Casamassima, Lecce); la ricerca per nome puo'
+# anche finire fuori regione (Castro -> 24063, provincia di Bergamo). Elenco
+# ricavato confrontando Nominatim con i comuni pugliesi del vecchio caps.json:
+# ha la precedenza su Nominatim, che altrimenti salverebbe un CAP sbagliato.
 KNOWN_CITY_CAPS = {
+  'acquaviva delle fonti': '70021',
+  'adelfia': '70010',
+  'alliste': '73040',
+  'aradeo': '73040',
+  'arnesano': '73010',
+  'ascoli satriano': '71022',
+  'bagnolo del salento': '73020',
+  'binetto': '70020',
+  'bitritto': '70020',
+  'borgo mezzanone': '71040',
+  'botrugno': '73020',
+  'cannole': '73020',
+  'caprarica di lecce': '73010',
+  'capurso': '70010',
+  'carbonara': '70131',
+  'casamassima': '70010',
   'cassano delle murge': '70020',
+  'castellana grotte': '70013',
+  'castri di lecce': '73020',
+  'castrignano del capo': '73040',
+  'castro': '73030',
+  'cavallino': '73020',
+  'cellamare': '70010',
+  'cursi': '73020',
+  'cutrofiano': '73020',
+  'diso': '73030',
+  'erchie': '72020',
+  'faggiano': '74020',
+  'guagnano': '73010',
+  'isole tremiti': '71040',
+  'lecce': '73100',
+  'leporano': '74020',
+  'lizzano': '74020',
+  'locorotondo': '70010',
+  'lucera': '71036',
+  'manfredonia': '71043',
+  'martignano': '73020',
+  'maruggio': '74020',
+  'melissano': '73040',
+  'melpignano': '73020',
+  'monopoli': '70043',
+  'monteiasi': '74020',
+  'montemesola': '74020',
+  'monteparano': '74020',
+  'montesano salentino': '73030',
+  'morciano di leuca': '73040',
+  'neviano': '73040',
+  'nociglia': '73020',
+  'ortelle': '73030',
+  'palmariggi': '73020',
+  'poggiorsini': '70020',
+  'porto cesareo': '73010',
+  'roccaforzata': '74020',
+  'salve': '73050',
+  'san cassiano': '73020',
+  'san donato di lecce': '73010',
+  'san pietro in lama': '73010',
+  'sannicola': '73017',
+  'santa cesarea terme': '73020',
+  'scorrano': '73020',
+  'seclì': '73050',
+  'sogliano cavour': '73010',
+  'specchia': '73040',
+  'statte': '74010',
+  'sternatia': '73010',
+  'supersano': '73040',
+  'surano': '73030',
+  'surbo': '73010',
+  'torchiarolo': '72020',
+  'toritto': '70020',
+  'torricella': '74020',
+  'uggiano la chiesa': '73020',
+  'valenzano': '70010',
+  'villa castelli': '72029',
+  'zollino': '73010',
 }
 
 
 @lru_cache(maxsize=None)
 def get_cap_by_name(city_name: str) -> str:
+  known_cap = KNOWN_CITY_CAPS.get(city_name.strip().lower())
+  if known_cap:
+    return known_cap
+
   results = _search(city=city_name)
   postcode = None
   if results:
     # Le città con più CAP (es. Bari) tornano come confine amministrativo senza postcode:
     # il CAP si ricava dal punto centrale restituito da Nominatim.
     postcode = results[0].get('address', {}).get('postcode') or _reverse_postcode(results[0]['lat'], results[0]['lon'])
-  postcode = postcode or KNOWN_CITY_CAPS.get(city_name.strip().lower())
   if not postcode:
     raise ValueError(f'City name {city_name} not found in any CAP')
   return postcode
@@ -111,11 +193,32 @@ def _postcode_matches(result: dict, cap: str) -> bool:
   return not postcode or postcode.strip() == cap.strip()
 
 
-def _cap_search(address: str, cap: str) -> dict | None:
-  """Ricerca della via nel CAP dell'indirizzo, o None se l'indirizzo non ha una via."""
+def _house_number(parts: list[str]) -> str:
+  """Il civico dell'indirizzo, o '' se non c'è: attaccato alla via ("Corso Italia 12") o dopo la virgola."""
+  attached = re.search(r'\s(\d+\s*(?:/\s*\w+|bis|[A-Za-z])?)$', parts[0], flags=re.IGNORECASE)
+  if attached:
+    return attached.group(1).strip()
+  if len(parts) > 2 and re.fullmatch(r'\d+\s*(?:/\s*\w+|bis|[A-Za-z])?', parts[1], flags=re.IGNORECASE):
+    return parts[1]
+  return ''
+
+
+def _cap_searches(address: str, cap: str) -> list[dict]:
+  """Ricerche della via nel CAP dell'indirizzo: prima col civico, poi sulla sola via.
+
+  Senza civico la posizione sarebbe quella della via e non della casa, e sulle
+  vie lunghe la tappa si sposta anche di molto: la ricerca sulla sola via resta
+  come ripiego, dopo la ricerca libera filtrata per CAP (vedi _lookup_address).
+  Lista vuota se l'indirizzo non ha una via.
+  """
   parts = _address_parts(address)
   street = _street_name(parts[0]) if len(parts) > 1 else ''
-  return {'street': street, 'postalcode': cap.strip()} if street else None
+  if not street:
+    return []
+  postalcode = cap.strip()
+  house_number = _house_number(parts)
+  with_number = [{'street': f'{house_number} {street}', 'postalcode': postalcode}] if house_number else []
+  return [*with_number, {'street': street, 'postalcode': postalcode}]
 
 
 def _address_fallback_searches(address: str) -> list[dict]:
@@ -143,8 +246,11 @@ def _address_fallback_searches(address: str) -> list[dict]:
 
 @lru_cache(maxsize=2048)
 def _lookup_address(address: str, cap: str | None = None) -> tuple[float, float] | tuple[None, None]:
-  cap_search = _cap_search(address, cap) if cap else None
-  for params in [*([cap_search] if cap_search else []), {'q': address}, *_address_fallback_searches(address)]:
+  cap_searches = _cap_searches(address, cap) if cap else []
+  # Prima la via col civico nel CAP, poi la ricerca libera (filtrata per CAP), poi
+  # la sola via nel CAP: la stima sulla via arriva solo se la casa non si trova.
+  cap_exact, cap_street = cap_searches[:-1], cap_searches[-1:]
+  for params in [*cap_exact, {'q': address}, *cap_street, *_address_fallback_searches(address)]:
     results = _search(**params)
     # La ricerca libera trova la prima via con quel nome nella provincia
     # ("Via Cesare Battisti, 742, Taranto, TA" -> Ginosa): con il CAP si scarta

@@ -9,7 +9,6 @@ from sqlalchemy import (
   Text,
   Float,
   Integer,
-  BigInteger,
   LargeBinary,
   ForeignKey,
   Boolean,
@@ -22,6 +21,7 @@ from sqlalchemy import (
 )
 
 from database_api import BaseEntity
+from api.rate_limit import BaseRateLimitCounter
 from .enum import UserRole, OrderStatus, OrderType, ScheduleType, ScheduleItemUserType, EuronicsStatus, RaeStatus
 
 
@@ -127,6 +127,19 @@ class StripeEvent(BaseEntity):
   event_id = Column(String, nullable=False, unique=True)
 
 
+class TermsAcceptance(BaseItalcoEntity):
+  # Prova dell'accettazione dei Termini d'uso: l'admin accetta i termini e approva
+  # a parte le clausole vessatorie (artt. 1341-1342 c.c.). Una riga per ogni
+  # accettazione, mai modificata: la data è created_at, la versione quella dei
+  # termini pubblicati su /termini al momento del click.
+  __tablename__ = 'terms_acceptance'
+
+  user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+  terms_version = Column(String, nullable=False)
+  ip = Column(String)
+  specific_clauses_approved = Column(Boolean, nullable=False, default=True, server_default='true')
+
+
 class User(BaseItalcoEntity):
   __tablename__ = 'user'
 
@@ -172,14 +185,8 @@ class UserSession(BaseEntity):
   family_id = Column(String, nullable=False, index=True)
 
 
-class RateLimitCounter(BaseEntity):
+class RateLimitCounter(BaseRateLimitCounter):
   __tablename__ = 'rate_limit_counter'
-  __table_args__ = (UniqueConstraint('scope', 'ip', 'bucket_start', name='uq_rate_limit_counter_scope_ip_bucket'),)
-
-  scope = Column(String, nullable=False)
-  ip = Column(String, nullable=False)
-  bucket_start = Column(BigInteger, nullable=False)
-  attempts = Column(Integer, nullable=False, default=0)
 
 
 class DeliveryUserInfo(BaseItalcoEntity):

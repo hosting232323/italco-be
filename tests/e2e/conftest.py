@@ -57,6 +57,25 @@ def _stamp_database_head() -> None:
   command.stamp(Config(str(PROJECT_ROOT / 'alembic.ini')), 'head')
 
 
+def _accept_terms_for_seeded_companies() -> None:
+  # Senza accettazione dei Termini l'admin riceve 'terms_not_accepted' da ogni endpoint:
+  # le attività del seed partono con i Termini correnti già accettati.
+  from database_api import Session, scope
+  from database_api.operations import create
+  from src.database.enum import UserRole
+  from src.database.queries import TERMS_VERSION
+  from src.database.schema import TermsAcceptance, User
+
+  with scope(company_id=None), Session() as session:
+    admins = [
+      (user.company_id, user.id)
+      for user in session.query(User).filter(User.role == UserRole.ADMIN, User.company_id.isnot(None))
+    ]
+  for company_id, user_id in admins:
+    with scope(company_id=company_id):
+      create(TermsAcceptance, {'user_id': user_id, 'terms_version': TERMS_VERSION, 'specific_clauses_approved': True})
+
+
 @pytest.fixture(scope='session')
 def database_engine():
   database_url = os.environ.get('DATABASE_URL')
@@ -89,6 +108,7 @@ def database_engine():
   database_api.Base.metadata.create_all(bind=engine)
   database_api.engine = engine
   seed_data()
+  _accept_terms_for_seeded_companies()
   _stamp_database_head()
   yield engine
   engine.dispose()
