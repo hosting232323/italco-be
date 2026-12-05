@@ -127,6 +127,19 @@ class StripeEvent(BaseEntity):
   event_id = Column(String, nullable=False, unique=True)
 
 
+class TermsAcceptance(BaseItalcoEntity):
+  # Prova dell'accettazione dei Termini d'uso: l'admin accetta i termini e approva
+  # a parte le clausole vessatorie (artt. 1341-1342 c.c.). Una riga per ogni
+  # accettazione, mai modificata: la data è created_at, la versione quella dei
+  # termini pubblicati su /termini al momento del click.
+  __tablename__ = 'terms_acceptance'
+
+  user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
+  terms_version = Column(String, nullable=False)
+  ip = Column(String)
+  specific_clauses_approved = Column(Boolean, nullable=False, default=True, server_default='true')
+
+
 class User(BaseItalcoEntity):
   __tablename__ = 'user'
 
