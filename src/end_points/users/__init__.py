@@ -8,6 +8,8 @@ from ...database.enum import UserRole
 from .session import get_token_payload, refresh_access_token_response, replace_access_token
 from .. import auth, delivery_build_block_response, flask_session_authentication
 from api.users.security import hash_password, verify_password
+from api.rate_limit import TOO_MANY_MESSAGE
+from ...rate_limit import limiter
 from ...database.queries import get_user_by_nickname, get_user_by_id_unscoped, is_automatic_planning_enabled
 from database_api import Session
 from database_api.operations import delete, get_by_id, create, update
@@ -110,11 +112,15 @@ def login():
   # non separabili (NBSP): str.strip() li toglie tutti, il confronto resta esatto.
   nickname = request.json['email'].strip()
   user: User = get_user_by_nickname(nickname)
-  if not user or user.nickname != nickname:
+  exists = bool(user) and user.nickname == nickname
+  if exists:
+    build_block = delivery_build_block_response(user)
+    if build_block:
+      return build_block
+  if limiter.login_blocked(nickname):
+    return {'status': 'ko', 'message': TOO_MANY_MESSAGE}
+  if not exists:
     return {'status': 'ko', 'message': 'Credenziali errate'}
-  build_block = delivery_build_block_response(user)
-  if build_block:
-    return build_block
 
   def verify(fresh: User, session) -> bool:
     # Verifica sotto lo stesso lock che crea la sessione, così un reset
@@ -130,6 +136,7 @@ def login():
   response = auth.login_response(user, extra, verify=verify)
   if response is None:
     return {'status': 'ko', 'message': 'Credenziali errate'}
+  limiter.login_succeeded(nickname)
   return replace_access_token(response, user)
 
 
@@ -151,6 +158,7 @@ def reset_password(_, id):
     fresh = session.query(User).filter(User.id == user.id).one()
     update(fresh, {'password': hash_password(password)}, session=session)
     auth.revoke_user_sessions(user.id, db=session)
+  limiter.unlock_account(user.nickname)
   return {'status': 'ok', 'password': password}
 
 

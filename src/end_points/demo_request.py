@@ -6,7 +6,7 @@ from api.email import send_email
 from database_api.operations import create
 from .orders.mailer import MAILS
 from ..database.schema import Mail
-from ..rate_limit import client_ip, rate_limited
+from ..rate_limit import limiter
 
 
 demo_request_bp = Blueprint('demo_request_bp', __name__)
@@ -92,7 +92,7 @@ def demo_request_endpoint():
   values, error = parse_request(data)
   if error:
     return {'status': 'ko', 'message': error}, 400
-  if rate_limited(client_ip(), 'demo-request', RATE_LIMIT_MAX):
+  if limiter.too_many_requests('demo-request', RATE_LIMIT_MAX):
     return {'status': 'ko', 'message': 'Troppe richieste, riprova più tardi'}, 429
 
   content = build_content(values)

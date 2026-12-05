@@ -1,7 +1,7 @@
 from sqlalchemy.orm import joinedload
 from database_api import Session, scope, current_scope
 
-from .schema import Company, User
+from .schema import Company, TermsAcceptance, User
 
 
 def get_user_by_nickname(nickname: str) -> User | None:
@@ -95,3 +95,27 @@ def is_company_blocked(company_id: int = None) -> bool:
   with Session() as session:
     company: Company = session.get(Company, company_id)
     return bool(company and company.blocked)
+
+
+# Versione dei Termini pubblicati su /termini (la "Data di ultima modifica" di
+# hubstra-fe, src/views/TermsOfUse.vue). Va cambiata insieme al testo, e su
+# hubstra-fe va messo il tag git `terms-<versione>` sul commit che la pubblica:
+# è la copia che prova cosa ha accettato chi ha una riga in terms_acceptance.
+# Chi ha accettato una versione diversa da questa deve accettare di nuovo.
+TERMS_VERSION = '2026-12-01'
+
+
+def has_accepted_current_terms(company_id: int = None) -> bool:
+  """L'attività ha approvato la versione corrente dei Termini. Stessa logica di is_company_blocked."""
+  if company_id is None:
+    company_id = current_scope().get('company_id')
+  if not company_id:
+    return False
+
+  with Session() as session:
+    return (
+      session.query(TermsAcceptance.id)
+      .filter_by(company_id=company_id, terms_version=TERMS_VERSION, specific_clauses_approved=True)
+      .first()
+      is not None
+    )

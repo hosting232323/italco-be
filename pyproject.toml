@@ -54,6 +54,9 @@ markers = [
   # i servizi attivi e non entrano nella misura di coverage.
   # Suite veloce con: pytest -m "not e2e"
   "e2e: end-to-end test con Playwright (deseleziona con '-m \"not e2e\"')",
+  # Test che esercitano il vero controllo dei Termini d'uso: tutti gli altri
+  # partono con i termini già accettati dall'attività (vedi conftest).
+  "real_terms: non simulare l'accettazione dei Termini d'uso",
   "real_route: lascia attivo il calcolo del percorso tra gli ordini della fascia (negli altri test e' azzerato)",
 ]
 

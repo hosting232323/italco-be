@@ -155,6 +155,19 @@ def db():
     yield company
 
 
+@pytest.fixture(autouse=True)
+def terms_accepted(request):
+  """Le attività dei test hanno già accettato i Termini: senza, ogni endpoint risponderebbe terms_not_accepted.
+
+  Il controllo vero lo provano solo i test marcati real_terms (test_terms.py).
+  """
+  if 'real_terms' in request.keywords:
+    yield
+    return
+  with patch('src.end_points.has_accepted_current_terms', return_value=True):
+    yield
+
+
 @pytest.fixture
 def seeded_db(db):
   seed_data()
