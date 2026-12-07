@@ -14,6 +14,15 @@ stages:
 
 include:
   - local: 'gitlab/deploy.yml'
+    rules: &pipeline_normale
+      - if: '$BACKUP_NOW != "1"'
   - local: 'gitlab/operations.yml'
+    rules: *pipeline_normale
   - local: 'gitlab/housekeeping.yml'
+    rules: *pipeline_normale
   - local: 'gitlab/test.yml'
+    rules: *pipeline_normale
+  # solo il backup lanciato dalla dashboard (gitlab/backup.yml)
+  - local: 'gitlab/backup.yml'
+    rules:
+      - if: '$BACKUP_NOW == "1"'
