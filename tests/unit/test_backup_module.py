@@ -130,3 +130,24 @@ def test_run_backup_does_not_upload_an_unreadable_dump(monkeypatch):
   backup.run_backup()
 
   assert uploaded == []
+
+
+@pytest.mark.parametrize('kind, expected', [('db', ['db']), ('files', ['files'])])
+def test_run_backup_only_the_requested_kind(monkeypatch, kind, expected):
+  calls = []
+  monkeypatch.setattr(backup, 'db_backup', lambda url, server=None: calls.append('db'))
+  monkeypatch.setattr(backup, 'folder_backup', lambda folder, server=None: calls.append('files'))
+
+  backup.run_backup(kind)
+
+  assert calls == expected
+
+
+def test_run_backup_rejects_an_unknown_kind(monkeypatch):
+  calls = []
+  monkeypatch.setattr(backup, 'db_backup', lambda url, server=None: calls.append('db'))
+
+  with pytest.raises(KeyError):
+    backup.run_backup('altro')
+
+  assert calls == []
