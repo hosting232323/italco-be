@@ -16,6 +16,7 @@ STATIC_FOLDER sono letti li'.
 
 import logging
 import os
+import sys
 import subprocess
 import threading
 import time
@@ -67,24 +68,29 @@ def wait_for_threads(before):
       thread.join()
 
 
-def run_backup():
+def run_backup(kind=None):
+  # kind: 'db' o 'files' dai bottoni della dashboard; senza, entrambi (jobs.sh).
+  # Un valore diverso solleva KeyError prima di toccare qualsiasi cosa.
   started_at = time.monotonic()
   before = set(threading.enumerate())
   folder = os.path.join(STATIC_FOLDER, 'prod')
+  what = {None: f'database e {folder}', 'db': 'database', 'files': folder}[kind]
   # Si rimette la funzione che c'era, qualunque fosse, a fine giro.
   original_upload = database_api.backup.upload_backup
   database_api.backup.upload_backup = upload_checked_backup
   try:
-    db_backup(DATABASE_URL, server=True)
-    folder_backup(folder, server=True)
+    if kind != 'files':
+      db_backup(DATABASE_URL, server=True)
+    if kind != 'db':
+      folder_backup(folder, server=True)
     wait_for_threads(before)
   finally:
     database_api.backup.upload_backup = original_upload
   # Un errore lo segnala generic-lib su Telegram: qui solo la riga che dice
   # che il giro c'e' stato e quanto e' durato.
-  logger.info('backup: database e %s terminati in %ds', folder, round(time.monotonic() - started_at))
+  logger.info('backup: %s terminati in %ds', what, round(time.monotonic() - started_at))
 
 
 if __name__ == '__main__':
   logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-  run_backup()
+  run_backup(sys.argv[1] if len(sys.argv) > 1 else None)

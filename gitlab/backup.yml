@@ -6,6 +6,7 @@
 # giro programmato: se ce n'e' uno in corso aspetta che finisca.
 # Gli errori del backup li segnala generic-lib su Telegram: il job verde dice che
 # il giro e' finito, l'esito si legge sulla dashboard.
+# BACKUP_KIND (db o files) dice quale dei due bottoni e' stato premuto.
 backup_now:
   stage: operations
   needs: []
@@ -18,4 +19,4 @@ backup_now:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
-    - docker exec "${PROJECT_NAME}-jobs" flock /tmp/italco-backup.lock python -m src.backup
+    - docker exec "${PROJECT_NAME}-jobs" flock /tmp/italco-backup.lock python -m src.backup $BACKUP_KIND
