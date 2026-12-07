@@ -1,0 +1,22 @@
+# Backup subito, fuori dagli orari di BACKUP_TIMES: lo lancia il bottone della
+# dashboard Self Hosting (generic-be, POST /observability/backups/run), che crea
+# una pipeline su main con BACKUP_NOW=1. In quella pipeline .gitlab-ci.yml
+# include solo questo file, quindi non compare e non parte nessun altro job.
+# Gira dentro il container dei backup di produzione, sotto lo stesso lock del
+# giro programmato: se ce n'e' uno in corso aspetta che finisca.
+# Gli errori del backup li segnala generic-lib su Telegram: il job verde dice che
+# il giro e' finito, l'esito si legge sulla dashboard.
+# BACKUP_KIND (db o files) dice quale dei due bottoni e' stato premuto.
+backup_now:
+  stage: operations
+  needs: []
+  interruptible: false
+  resource_group: "${PROJECT_NAME}-backup"
+  tags:
+    - "${SERVER_NAME}-deploy"
+  variables:
+    GIT_STRATEGY: none
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - docker exec "${PROJECT_NAME}-jobs" flock /tmp/italco-backup.lock python -m src.backup $BACKUP_KIND
