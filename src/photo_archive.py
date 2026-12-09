@@ -125,8 +125,7 @@ def archive_photos(dry_run=False, keep_files=False):
     verified += [(photo_id, path) for photo_id, path in items if path in good]
   if len(verified) != len(present):
     raise RuntimeError(
-      f'archivio foto: {len(present) - len(verified)} file su {len(present)} non tornano nello zip, '
-      'non cancello niente'
+      f'archivio foto: {len(present) - len(verified)} file su {len(present)} non tornano nello zip, non cancello niente'
     )
 
   if keep_files:
