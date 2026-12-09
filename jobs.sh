@@ -9,7 +9,7 @@
 #    dei dati corrotti e dei file che non tornano fra database e cartella);
 #  - PHOTO_ARCHIVE_TIMES, una volta a settimana nel giorno PHOTO_ARCHIVE_DAY
 #    (mon..sun): `python -m src.photo_archive` (src/photo_archive.py: le foto
-#    oltre i 24 mesi passano dalla cartella prod al repository restic
+#    oltre i 24 mesi passano dalla cartella prod a zip settimanali in prod/
 #    photo-archive). Vuoto = spento.
 # Se piu' lavori cadono nello stesso minuto: prima il backup, poi i check, poi
 # l'archivio foto.

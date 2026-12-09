@@ -1,4 +1,12 @@
-"""Archivio delle foto vecchie: dalla cartella prod a un repository restic a parte.
+"""Archivio delle foto vecchie: dalla cartella prod a degli zip settimanali.
+
+Le foto con `created_at` oltre PHOTO_ARCHIVE_DAYS escono da `photos` e finiscono
+in `photo-archive`, una cartella accanto (dentro STATIC_FOLDER, quindi coperta
+anche dal backup della cartella prod): uno zip per settimana, `YYYY-Www.zip`
+(settimana ISO di `created_at`). Se lo zip della settimana c'e' gia' le foto si
+aggiungono. Un file esce da `photos` solo dopo che lo zip e' stato riaperto,
+controllato e la dimensione di ogni file combacia: se qualcosa non torna, non si
+cancella niente.
 
 Si lancia a mano sul server, sotto il lock del backup, cosi' non si sovrappone
 al giro di `folder_backup` (container italco-be-jobs):
@@ -6,30 +14,21 @@ al giro di `folder_backup` (container italco-be-jobs):
   docker exec <container> python -m src.photo_archive --dry-run
   docker exec <container> flock /tmp/italco-backup.lock python -m src.photo_archive
 
-Le foto con `created_at` oltre PHOTO_ARCHIVE_DAYS finiscono in
-<BACKUP_FOLDER>/photo-archive: un repository restic cifrato come gli altri
-(stessa RESTIC_PASSWORD), ma senza `forget`, quindi senza scadenza. Un file
-esce da STATIC_FOLDER solo dopo che il suo snapshot e' stato riletto e la
-dimensione combacia: se qualcosa non torna, non si cancella niente.
-
 La riga Photo resta, con `archived_at`: le liste di foto di un ordine e i check
-la ignorano. Per riavere una foto: `restic -r <repo> restore latest --target
-<cartella> --include <percorso>` (vedi README).
+la ignorano. Per riavere una foto: estrarla dallo zip della sua settimana
+(vedi README), rimetterla in `photos` e azzerare `archived_at`.
 """
 
-import json
 import logging
 import os
-import subprocess
-import tempfile
 import threading
 import time
 import traceback
+import zipfile
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
-from api.settings import BACKUP_FOLDER, BACKUP_SSH_CONFIG, SERVER_NAME
 from api.storage import get_full_path
-from api.storage.utils import set_backup_env
 from api.telegram import send_telegram_error, send_telegram_message
 from database_api import Session, set_database
 from . import DATABASE_URL, STATIC_FOLDER
@@ -46,25 +45,8 @@ PHOTO_ARCHIVE_DAYS = int(os.environ.get('PHOTO_ARCHIVE_DAYS', 730))
 PHOTO_ARCHIVE_MAX = int(os.environ.get('PHOTO_ARCHIVE_MAX', 500))
 
 
-def get_repository():
-  return f'sftp:{BACKUP_SSH_CONFIG}:{os.path.join(BACKUP_FOLDER, "photo-archive")}'
-
-
-def restic(*args, env):
-  return subprocess.run(
-    ['restic', '-r', get_repository(), *args],
-    env=env,
-    check=True,
-    capture_output=True,
-    text=True,
-  )
-
-
-def prepare_repository(env):
-  if subprocess.run(['restic', '-r', get_repository(), 'cat', 'config'], env=env, capture_output=True).returncode:
-    restic('init', env=env)
-  # Un lock rimasto da un giro interrotto: come fa folder_backup.
-  subprocess.run(['restic', '-r', get_repository(), 'unlock', '--remove-all'], env=env, capture_output=True)
+def get_archive_folder():
+  return get_full_path(STATIC_FOLDER, 'photo-archive')
 
 
 def select_photos(session, cutoff):
@@ -75,24 +57,26 @@ def photo_path(photo):
   return os.path.join(get_full_path(STATIC_FOLDER, 'photos'), photo.link.rsplit('/', 1)[-1])
 
 
-def backup_files(paths, tag, env):
-  with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as listing:
-    listing.write('\n'.join(paths))
-  try:
-    restic('backup', '--files-from', listing.name, '--host', SERVER_NAME, '--tag', tag, env=env)
-  finally:
-    os.remove(listing.name)
+def week_name(created_at):
+  year, week, _ = created_at.isocalendar()
+  return f'{year}-W{week:02d}'
 
 
-def list_snapshot(tag, env):
-  # Percorso -> dimensione dei file dello snapshot appena fatto.
-  output = restic('ls', 'latest', '--host', SERVER_NAME, '--tag', tag, '--json', env=env).stdout
-  files = {}
-  for line in output.splitlines():
-    node = json.loads(line)
-    if node.get('struct_type') == 'node' and node.get('type') == 'file':
-      files[node['path']] = node['size']
-  return files
+def zip_files(zip_path, paths):
+  # Aggiunge i file allo zip della settimana (lo crea se manca), poi lo riapre e
+  # restituisce i percorsi che ci sono davvero, della stessa dimensione. Il nome
+  # nello zip e' quello del file: sono unici nella cartella delle foto.
+  os.makedirs(os.path.dirname(zip_path), exist_ok=True)
+  with zipfile.ZipFile(zip_path, 'a', zipfile.ZIP_DEFLATED) as archive:
+    stored = set(archive.namelist())
+    for path in paths:
+      if os.path.basename(path) not in stored:
+        archive.write(path, os.path.basename(path))
+  with zipfile.ZipFile(zip_path) as archive:
+    if archive.testzip() is not None:
+      return []
+    sizes = {info.filename: info.file_size for info in archive.infolist()}
+  return [path for path in paths if sizes.get(os.path.basename(path)) == os.path.getsize(path)]
 
 
 def run_archive(dry_run=False, keep_files=False):
@@ -112,15 +96,15 @@ def archive_photos(dry_run=False, keep_files=False):
   cutoff = datetime.now(timezone.utc) - timedelta(days=PHOTO_ARCHIVE_DAYS)
   with Session() as session:
     photos = select_photos(session, cutoff)
-    candidates = [(photo.id, photo_path(photo)) for photo in photos]
+    candidates = [(photo.id, photo_path(photo), week_name(photo.created_at)) for photo in photos]
 
   # Il tetto si applica ai file che ci sono: quelli gia' assenti dal disco (ce ne
   # sono di noti, missing_photos.txt) restano selezionati a ogni giro e, contati
   # prima, occuperebbero il tetto impedendo di archiviare le altre.
-  on_disk = [(photo_id, path) for photo_id, path in candidates if os.path.isfile(path)]
+  on_disk = [candidate for candidate in candidates if os.path.isfile(candidate[1])]
   missing = len(candidates) - len(on_disk)
   present = on_disk[:PHOTO_ARCHIVE_MAX]
-  size = sum(os.path.getsize(path) for _, path in present)
+  size = sum(os.path.getsize(path) for _, path, _ in present)
   label = f"{len(present)} foto ({size / 1024 / 1024:.1f} MB), {missing} gia' assenti dal disco"
 
   if dry_run:
@@ -129,24 +113,26 @@ def archive_photos(dry_run=False, keep_files=False):
   if not present:
     return f"niente da archiviare ({missing} gia' assenti dal disco)"
 
-  env = set_backup_env()
-  tag = f'photo-archive-{datetime.now(timezone.utc):%Y%m%d%H%M%S}'
-  prepare_repository(env)
-  backup_files([path for _, path in present], tag, env)
+  by_week = defaultdict(list)
+  for photo_id, path, week in present:
+    by_week[week].append((photo_id, path))
 
-  # Si cancella solo cio' che lo snapshot contiene, della stessa dimensione.
-  stored = list_snapshot(tag, env)
-  verified = [(photo_id, path) for photo_id, path in present if stored.get(path) == os.path.getsize(path)]
+  # Si cancella solo cio' che lo zip contiene, della stessa dimensione.
+  verified = []
+  for week, items in sorted(by_week.items()):
+    zip_path = os.path.join(get_archive_folder(), f'{week}.zip')
+    good = set(zip_files(zip_path, [path for _, path in items]))
+    verified += [(photo_id, path) for photo_id, path in items if path in good]
   if len(verified) != len(present):
     raise RuntimeError(
-      f'archivio {tag}: {len(present) - len(verified)} file su {len(present)} non tornano nello snapshot, '
+      f'archivio foto: {len(present) - len(verified)} file su {len(present)} non tornano nello zip, '
       'non cancello niente'
     )
 
   if keep_files:
-    # Il giro di collaudo: copiato e riletto, ma il disco e il database restano
-    # come sono. Il giro dopo rifa la selezione: restic non ricopia cio' che ha gia'.
-    summary = f'{label}; copiate e verificate {len(verified)}, niente cancellato, snapshot {tag}'
+    # Il giro di collaudo: zippate e rilette, ma il disco e il database restano
+    # come sono. Il giro dopo rifa la selezione: gli zip non duplicano cio' che hanno gia'.
+    summary = f'{label}; zippate e verificate {len(verified)} in {len(by_week)} settimane, niente cancellato'
     send_telegram_message(f'**🗄️ Archivio foto (copia di prova, niente cancellato)**\n{summary}')
     return summary
 
@@ -165,7 +151,7 @@ def archive_photos(dry_run=False, keep_files=False):
     except OSError:
       logger.exception('photo archive: non riesco a cancellare %s', path)
 
-  summary = f'{label}; archiviate {len(verified)}, rimosse dal disco {removed}, snapshot {tag}'
+  summary = f'{label}; archiviate {len(verified)} in {len(by_week)} settimane, rimosse dal disco {removed}'
   send_telegram_message(f'**🗄️ Archivio foto**\n{summary}')
   return summary
 
@@ -174,11 +160,11 @@ if __name__ == '__main__':
   import argparse
 
   parser = argparse.ArgumentParser(description="Archivia le foto piu' vecchie di PHOTO_ARCHIVE_DAYS.")
-  parser.add_argument('--dry-run', action='store_true', help="conta e basta, non copia ne' cancella")
+  parser.add_argument('--dry-run', action='store_true', help="conta e basta, non zippa ne' cancella")
   parser.add_argument(
     '--keep-files',
     action='store_true',
-    help="copia nel repository e verifica, ma non cancella dal disco ne' segna archived_at",
+    help="zippa e verifica, ma non cancella dal disco ne' segna archived_at",
   )
   arguments = parser.parse_args()
   logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')

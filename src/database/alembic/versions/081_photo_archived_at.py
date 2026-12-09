@@ -5,7 +5,7 @@ Revises: 080
 Create Date: 2026-12-01 10:00:00.000000
 
 Le foto piu' vecchie di PHOTO_ARCHIVE_DAYS vengono spostate da STATIC_FOLDER a
-un repository restic a parte (src/photo_archive.py). La riga resta, con la data
+degli zip settimanali in photo-archive (src/photo_archive.py). La riga resta, con la data
 di archiviazione: le liste di foto di un ordine e i check ignorano quelle
 archiviate, perche' il file non c'e' piu' su disco.
 
