@@ -34,12 +34,18 @@ def order_import_by_pdf(files, customer_id):
       tables = []
       with pdfplumber.open(file) as pdf:
         for page in pdf.pages:
-          text += page.extract_text() + '\n'
+          text += (page.extract_text() or '') + '\n'
           tables.extend(page.extract_tables())
+      file_name = getattr(file, 'filename', None) or 'PDF'
+      if not text.strip():
+        return {'status': 'ko', 'message': f'{file_name}: il PDF non contiene testo leggibile (scansione?)'}
       if not tables:
         tables = [table.df.values.tolist() for table in camelot.read_pdf(file, pages='all', flavor='stream')]
 
-      order = pdf_create_order(text, session=session)
+      try:
+        order = pdf_create_order(text, session=session)
+      except ValueError as error:
+        return {'status': 'ko', 'message': f'{file_name}: {error}'}
       error = pdf_create_product(tables, order.id, collection_point.id, customer_id, session=session)
       if error:
         return {'status': 'ko', 'message': error}
@@ -86,12 +92,19 @@ def pdf_create_order(text, session) -> Order:
   addressee_contact = re.search(r'Tel - Cell:\s*(\d+)', text)
   dpc = re.search(r'Data consegna:\s*(\d{2}/\d{2}/\d{4})', text)
 
+  if not city:
+    raise ValueError('città non trovata nel PDF')
+  try:
+    cap = get_cap_by_name(city)
+  except ValueError:
+    raise ValueError(f'CAP non trovato per la città {city}') from None
+
   return create(
     Order,
     {
       'drc': datetime.now(),
       'type': OrderType.DELIVERY,
-      'cap': get_cap_by_name(city),
+      'cap': cap,
       'status': OrderStatus.ACQUIRED,
       'address': f'{address}, {city}',
       'addressee': addressee.group(1).strip() if addressee else None,

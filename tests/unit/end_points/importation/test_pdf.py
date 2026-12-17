@@ -274,3 +274,77 @@ def test_pdf_import_endpoint_returns_ko_when_service_code_not_found(client, monk
   body = response.get_json()
   assert body['status'] == 'ko'
   assert body['message'] == "Servizio con codice 'MISSING_SERVICE' non trovato per il punto vendita selezionato"
+
+
+def _post_pdf(client, monkeypatch, text, cap_lookup=lambda city: '70056'):
+  import json
+  from io import BytesIO
+
+  import src.end_points.importation.pdf as pdf_module
+  from tests.unit.factories import auth_header
+
+  admin = create_user(UserRole.ADMIN)
+  customer = create_user(UserRole.CUSTOMER)
+  create_collection_point(customer)
+
+  # Una tabella qualsiasi: senza tabelle l'import ripiega su camelot, che sul PDF finto non può leggere nulla
+  tables = [[['Articolo']]]
+  monkeypatch.setattr(pdf_module.pdfplumber, 'open', lambda file: _FakePdf([_FakePage(text, tables)]))
+  monkeypatch.setattr(pdf_module, 'get_cap_by_name', cap_lookup)
+
+  response = client.post(
+    '/import/pdf',
+    data={
+      'data': json.dumps({'customer_id': customer.id}),
+      'ordine.pdf': (BytesIO(b'%PDF-1.4'), 'ordine.pdf', 'application/pdf'),
+    },
+    headers=auth_header(admin),
+  )
+  return response.get_json()
+
+
+def test_pdf_import_endpoint_returns_ko_when_city_missing(client, monkeypatch):
+  body = _post_pdf(client, monkeypatch, 'Destinatario: Mario Rossi\nVia Roma 15\nTel - Cell: 3391234567\n')
+
+  assert body['status'] == 'ko'
+  assert body['message'] == 'ordine.pdf: città non trovata nel PDF'
+  with Session() as session:
+    assert session.query(Order).count() == 0
+
+
+def test_pdf_import_endpoint_returns_ko_when_cap_not_found(client, monkeypatch):
+  def unknown_city(city):
+    raise ValueError(f'City name {city} not found in any CAP')
+
+  body = _post_pdf(client, monkeypatch, SAMPLE_TEXT, cap_lookup=unknown_city)
+
+  assert body['status'] == 'ko'
+  assert body['message'] == 'ordine.pdf: CAP non trovato per la città Molfetta'
+  with Session() as session:
+    assert session.query(Order).count() == 0
+
+
+def test_pdf_import_endpoint_returns_ko_when_pdf_has_no_text(client, monkeypatch):
+  import json
+  from io import BytesIO
+
+  import src.end_points.importation.pdf as pdf_module
+  from tests.unit.factories import auth_header
+
+  admin = create_user(UserRole.ADMIN)
+  customer = create_user(UserRole.CUSTOMER)
+  create_collection_point(customer)
+  monkeypatch.setattr(pdf_module.pdfplumber, 'open', lambda file: _FakePdf([_FakePage(None, [])]))
+
+  response = client.post(
+    '/import/pdf',
+    data={
+      'data': json.dumps({'customer_id': customer.id}),
+      'scan.pdf': (BytesIO(b'%PDF-1.4'), 'scan.pdf', 'application/pdf'),
+    },
+    headers=auth_header(admin),
+  )
+
+  body = response.get_json()
+  assert body['status'] == 'ko'
+  assert body['message'] == 'scan.pdf: il PDF non contiene testo leggibile (scansione?)'
