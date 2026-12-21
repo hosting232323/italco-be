@@ -5,7 +5,7 @@ from database_api.operations import create
 
 from . import flask_session_authentication
 from ..database.enum import UserRole
-from ..database.queries import TERMS_VERSION, has_accepted_current_terms
+from ..database.queries import TERMS_EFFECTIVE_DATE, TERMS_VERSION, has_accepted_current_terms, terms_block_required
 from ..database.schema import TermsAcceptance
 
 
@@ -17,7 +17,14 @@ terms_bp = Blueprint('terms_bp', __name__)
 @terms_bp.route('', methods=['GET'])
 @flask_session_authentication([UserRole.ADMIN], blocked_allowed=True, terms_exempt=True)
 def get_terms_status(_):
-  return {'status': 'ok', 'version': TERMS_VERSION, 'accepted': has_accepted_current_terms()}
+  # required: il backend sta già bloccando l'admin; se è False la finestra si può chiudere.
+  return {
+    'status': 'ok',
+    'version': TERMS_VERSION,
+    'accepted': has_accepted_current_terms(),
+    'required': terms_block_required(),
+    'effective_from': TERMS_EFFECTIVE_DATE.isoformat(),
+  }
 
 
 @terms_bp.route('', methods=['POST'])

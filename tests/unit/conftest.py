@@ -164,7 +164,7 @@ def terms_accepted(request):
   if 'real_terms' in request.keywords:
     yield
     return
-  with patch('src.end_points.has_accepted_current_terms', return_value=True):
+  with patch('src.end_points.terms_block_required', return_value=False):
     yield
 
 

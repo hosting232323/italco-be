@@ -231,6 +231,28 @@ def test_reset_password_revokes_the_open_sessions(client):
     assert all(row.revoked for row in session.query(UserSession).filter_by(user_id=driver.id).all())
 
 
+def test_super_admin_unlocks_a_locked_admin(client):
+  admin = create_user(UserRole.ADMIN, nickname='admin-bloccato', password=hash_password('pw-giusta'))
+  super_admin = create_user(UserRole.SUPER_ADMIN, nickname='super-sblocco')
+  for _ in range(LOCK_FREE_ATTEMPTS):
+    client.post('/user/login', json={'email': 'admin-bloccato', 'password': 'sbagliata'})
+  locked = client.post('/user/login', json={'email': 'admin-bloccato', 'password': 'pw-giusta'}).get_json()
+  assert locked['message'] == TOO_MANY_MESSAGE
+
+  response = client.post(f'/user/{admin.id}/unlock', json={}, headers=auth_header(super_admin))
+
+  assert response.get_json()['status'] == 'ok'
+  assert (
+    client.post('/user/login', json={'email': 'admin-bloccato', 'password': 'pw-giusta'}).get_json()['status'] == 'ok'
+  )
+
+
+def test_only_the_super_admin_can_unlock(client):
+  admin = create_user(UserRole.ADMIN, nickname='admin-non-sblocca')
+
+  assert client.post(f'/user/{admin.id}/unlock', json={}, headers=auth_header(admin)).status_code == 403
+
+
 def test_two_tabs_can_refresh_with_the_same_cookie(client):
   """Due schede aperte non devono sloggiare l'utente.
 

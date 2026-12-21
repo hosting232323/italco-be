@@ -112,6 +112,12 @@ setup_database_prod:
       echo "✅ Dump importato."
       rm -f "$LOCAL_DUMP"
 
+      # Il dump può venire da una versione dello schema più vecchia di quella
+      # dell'immagine attiva: si porta il database all'ultima migration prima di
+      # riavviare, come fa il deploy.
+      docker run --rm --env-file "$FETCH_ENV" --network web         --add-host=host.docker.internal:host-gateway         "$FETCH_IMAGE" python -m alembic upgrade heads         || { echo "❌ Migration fallite dopo il restore."; docker start "${CONTAINER}"; exit 1; }
+      echo "✅ Database migrato."
+
       echo "🚀 Avvio ${CONTAINER}..."
       docker start "${CONTAINER}"
 
