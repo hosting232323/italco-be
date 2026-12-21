@@ -1,4 +1,5 @@
 import os
+from html import escape
 
 from sqlalchemy import and_
 
@@ -9,23 +10,45 @@ from database_api import Session
 from .queries import get_order_photos
 from ... import STATIC_FOLDER
 from ...database.enum import OrderStatus
-from ...database.schema import Order, User, CustomerUserInfo, ServiceUser, Product
+from ...database.schema import Company, Order, User, CustomerUserInfo, ServiceUser, Product
 
 
-MAILS = (
-  ['coppolagabriele973@gmail.com']
-  if not IS_DEV
-  else ['coppolagabriele973@gmail.com', 'colasanto.giovanni.inf@gmail.com']
-)
+DEV_MAILS = ['coppolagabriele973@gmail.com', 'colasanto.giovanni.inf@gmail.com']
+
+
+def get_company(order: Order) -> Company | None:
+  with Session() as session:
+    return session.get(Company, order.company_id)
 
 
 def get_mails(order: Order):
   if IS_DEV:
-    return MAILS
-  else:
-    user_info = get_user_mail(order)
-    customer_mails = [user_info.email, user_info.notification_email] if user_info else []
-    return list(set(MAILS + [mail for mail in customer_mails if mail]))
+    return DEV_MAILS
+  company = get_company(order)
+  company_mails = (company.anomaly_emails or []) if company else []
+  user_info = get_user_mail(order)
+  customer_mails = [user_info.email, user_info.notification_email] if user_info else []
+  return list(set(company_mails + [mail for mail in customer_mails if mail]))
+
+
+def build_signature(company: Company | None) -> dict:
+  # Dati legali dell'attività che consegna, gli stessi stampati nei PDF.
+  name = (company.legal_name or company.name) if company else None
+  lines = [name]
+  if company and (company.address or company.city):
+    lines.append(f'Sede legale: {", ".join(part for part in (company.address, company.city) if part)}')
+  if company and company.vat_number:
+    lines.append(f'P. IVA {company.vat_number}')
+  lines = [line for line in lines if line]
+  return {
+    'text': '\n'.join(['--', 'Hubstra', *lines]),
+    'html': (
+      '<hr style="border:none;border-top:1px solid #ddd;margin:12px 0">'
+      '<div style="font-size:12px;color:#666;line-height:1.5">'
+      + '<br>'.join(['<strong>Hubstra</strong>', *(escape(line) for line in lines)])
+      + '</div>'
+    ),
+  }
 
 
 def mailer_check(order: Order, data: dict, motivation: str | None):
@@ -65,32 +88,14 @@ def mailer_check(order: Order, data: dict, motivation: str | None):
       f'<br>Note Punto Vendita: {order.customer_note}{photo_line}'
     )
 
+    signature = build_signature(get_company(order))
     for mail in get_mails(order):
       send_email(
         mail,
         {'text': text, 'html': html},
         subject,
         attachments=attachments,
-        signature={
-          'text': (
-            '--\n'
-            'Hubstra - Italco.mi Logistribuzioni srls\n'
-            'Sede legale: Via Emanuele Filiberto Duca 24/A, 72023 Mesagne (BR)\n'
-            'P. IVA IT02735550747\n'
-            'PEC: italco.misrls@pec.it\n'
-            'www.hubstra.it'
-          ),
-          'html': (
-            '<hr style="border:none;border-top:1px solid #ddd;margin:12px 0">'
-            '<div style="font-size:12px;color:#666;line-height:1.5">'
-            '<strong>Hubstra</strong> - Italco.mi Logistribuzioni srls<br>'
-            'Sede legale: Via Emanuele Filiberto Duca 24/A, 72023 Mesagne (BR)<br>'
-            'P. IVA IT02735550747<br>'
-            'PEC: <a href="mailto:italco.misrls@pec.it">italco.misrls@pec.it</a><br>'
-            '<a href="https://www.hubstra.it">www.hubstra.it</a>'
-            '</div>'
-          ),
-        },
+        signature=signature,
       )
 
 

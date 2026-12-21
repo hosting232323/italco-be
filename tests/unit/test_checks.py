@@ -1,8 +1,10 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from src import checks
 from src.database.enum import OrderStatus, UserRole
-from src.database.schema import DtrDocument, FirFirstDocument, FirFourthDocument
+from src.database.schema import DtrDocument, FirFirstDocument, FirFourthDocument, OrderTrackingToken
 
 from tests.unit.factories import (
   create_order,
@@ -153,7 +155,7 @@ def test_formatters_produce_readable_lines():
   schedule_line = checks.format_schedule_issue(
     {'schedule_id': 3, 'date': '2026-07-15', 'transport_id': 9, 'missing': ['ScheduleItem']}
   )
-  order_line = checks.format_order({'order_id': 7, 'addressee': 'Rossi', 'status': 'Acquired'})
+  order_line = checks.format_order({'order_id': 7, 'status': 'Acquired'})
 
   class FakeHistory:
     id = 1
@@ -197,3 +199,35 @@ def test_trigger_checks_passes_basenames_to_check_mismatch(monkeypatch):
     (['FirFirstDocument.pdf'], '/static', 'First Copy FIR Documents', 'fir-first-document'),
     (['FirFourthDocument.pdf'], '/static', 'Fourth FIR Copy Documents', 'fir-fourth-document'),
   ]
+
+
+def test_order_reports_do_not_carry_the_addressee(db):
+  create_order(addressee='Mario Rossi')
+
+  with Session() as session:
+    results = checks.check_orders_no_user(session)
+
+  assert results and all('addressee' not in entry for entry in results)
+  assert 'Mario Rossi' not in checks.format_order(results[0])
+
+
+def test_delete_expired_tracking_tokens_keeps_the_valid_ones(db):
+  order = create_order()
+  now = datetime.now(timezone.utc)
+  with Session() as session:
+    session.add(
+      OrderTrackingToken(
+        order_id=order.id, company_id=order.company_id, token_hash='scaduto', expires_at=now - timedelta(days=1)
+      )
+    )
+    session.add(
+      OrderTrackingToken(
+        order_id=order.id, company_id=order.company_id, token_hash='valido', expires_at=now + timedelta(days=1)
+      )
+    )
+    session.commit()
+
+  assert checks.delete_expired_tracking_tokens() == 1
+
+  with Session() as session:
+    assert [token.token_hash for token in session.query(OrderTrackingToken).all()] == ['valido']

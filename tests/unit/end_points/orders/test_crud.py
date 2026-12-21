@@ -361,6 +361,7 @@ def test_get_public_order_hides_addressee_contact(db):
   assert public_order['id'] == order.id
   assert public_order['addressee'] == order.addressee
   assert 'addressee_contact' not in public_order
+  assert public_order['company_name']
 
 
 def test_get_public_order_keeps_delivery_position(db):

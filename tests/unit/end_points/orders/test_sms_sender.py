@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 from urllib.parse import urlsplit
 
@@ -83,7 +83,34 @@ def test_delay_sms_check_sends_message_with_slot(app, db, monkeypatch):
 
   assert len(sent) == 1
   key, secret, sender, contact, message = sent[0]
-  assert (key, secret, sender, contact) == ('key', 'secret', 'Ares', '+391112223')
+  assert (key, secret, sender, contact) == ('key', 'secret', 'HUBSTRA ITALCO.MI', '+391112223')
+  assert message.startswith('HUBSTRA ITALCO.MI - Gentile Cliente')
   assert 'riprogrammata' in message
   assert '09:00' in message and '11:00' in message
   assert customer.nickname in message
+
+
+def _token_expiry(order):
+  with Session() as session:
+    return session.query(OrderTrackingToken).filter_by(order_id=order.id).one().expires_at
+
+
+def test_tracking_token_lasts_seven_days_after_the_booking_date(db):
+  booking = date.today() + timedelta(days=20)
+  order = create_order(booking_date=booking)
+
+  sms_sender.create_order_tracking_token(order)
+
+  assert _token_expiry(order).date() == booking + timedelta(days=7)
+
+
+def test_tracking_token_without_booking_date_or_in_the_past_lasts_seven_days_from_today(db):
+  today = datetime.now(timezone.utc).date()
+  no_date = create_order()
+  past = create_order(booking_date=today - timedelta(days=30))
+
+  sms_sender.create_order_tracking_token(no_date)
+  sms_sender.create_order_tracking_token(past)
+
+  assert _token_expiry(no_date).date() == today + timedelta(days=7)
+  assert _token_expiry(past).date() == today + timedelta(days=7)

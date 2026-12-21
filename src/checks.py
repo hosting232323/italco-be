@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import traceback
+from datetime import datetime, timezone
 from sqlalchemy import or_, cast, String
 
 from database_api import Session, set_database
@@ -31,6 +32,7 @@ from .database.schema import (
   DtrDocument,
   FirFirstDocument,
   FirFourthDocument,
+  OrderTrackingToken,
 )
 
 
@@ -59,7 +61,21 @@ def run_checks():
   logger.info('checks: terminati in %ds', round(time.monotonic() - started_at))
 
 
+def delete_expired_tracking_tokens() -> int:
+  # I link di tracciamento scadono dopo la consegna prevista: una volta scaduti non
+  # servono più a nessuno e non si tengono.
+  with Session() as session:
+    deleted = (
+      session.query(OrderTrackingToken)
+      .filter(OrderTrackingToken.expires_at < datetime.now(timezone.utc))
+      .delete(synchronize_session=False)
+    )
+    session.commit()
+  return deleted
+
+
 def trigger_checks(folder):
+  delete_expired_tracking_tokens()
   database_integrity_test()
   check_mismatch(get_all_photos(), folder, 'Photos', 'photos')
   check_mismatch(get_all_documents(DtrDocument), folder, 'DTR Documents', 'dtr-documents')
@@ -153,12 +169,12 @@ def check_schedules(session: session_type):
 
 def check_orders_no_user(session: session_type):
   orders = session.query(Order).outerjoin(Product).outerjoin(ServiceUser).filter(ServiceUser.id.is_(None)).all()
-  return [{'order_id': o.id, 'addressee': o.addressee, 'status': o.status.value} for o in orders]
+  return [{'order_id': o.id, 'status': o.status.value} for o in orders]
 
 
 def check_orders_no_product(session: session_type):
   orders = session.query(Order).outerjoin(Product).filter(Product.id.is_(None)).all()
-  return [{'order_id': o.id, 'addressee': o.addressee, 'status': o.status.value} for o in orders]
+  return [{'order_id': o.id, 'status': o.status.value} for o in orders]
 
 
 def check_history_invalid_status(session: session_type):
@@ -183,7 +199,7 @@ def format_schedule_issue(s):
 
 
 def format_order(o):
-  return f'- Order ID {o["order_id"]} | Destinatario: {o["addressee"]} | Stato: {o["status"]}'
+  return f'- Order ID {o["order_id"]} | Stato: {o["status"]}'
 
 
 def format_history_invalid(h):

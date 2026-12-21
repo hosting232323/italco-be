@@ -264,3 +264,38 @@ def test_update_company_checks_the_hour_it_does_not_receive_against_the_saved_on
 
   assert body['status'] == 'ko'
   assert 'successivo' in body['message']
+
+
+def test_create_company_persists_anomaly_emails(db, client):
+  super_admin = create_super_admin()
+  payload = _create_payload(anomaly_emails=[' a@example.com ', 'b@example.com', ''])
+
+  body = client.post('/company', json=payload, headers=auth_header(super_admin)).get_json()
+
+  assert body['status'] == 'ok'
+  assert body['company']['anomaly_emails'] == ['a@example.com', 'b@example.com']
+
+
+def test_update_company_rejects_invalid_anomaly_emails(db, client):
+  super_admin = create_super_admin()
+  company = create_company()
+
+  for invalid in (['non-una-email'], 'a@example.com', ['a@example.com'] * 11):
+    body = client.put(
+      f'/company/{company.id}', json={'name': 'Nome', 'anomaly_emails': invalid}, headers=auth_header(super_admin)
+    ).get_json()
+    assert body['status'] == 'ko'
+
+
+def test_update_company_without_anomaly_emails_keeps_the_existing_ones(db, client):
+  super_admin = create_super_admin()
+  company = create_company()
+  client.put(
+    f'/company/{company.id}',
+    json={'name': 'Nome', 'anomaly_emails': ['a@example.com']},
+    headers=auth_header(super_admin),
+  )
+
+  body = client.put(f'/company/{company.id}', json={'name': 'Altro'}, headers=auth_header(super_admin)).get_json()
+
+  assert body['company']['anomaly_emails'] == ['a@example.com']

@@ -1,10 +1,11 @@
 import pytest
+from database_api import Session
 from database_api.operations import create
 
 import src.end_points.orders.mailer as mailer
 from src.database.enum import OrderStatus
-from src.database.schema import Photo
-from src.end_points.orders.mailer import get_mails, get_user_mail, mailer_check
+from src.database.schema import Company, Photo
+from src.end_points.orders.mailer import build_signature, get_mails, get_user_mail, mailer_check
 
 from tests.unit.factories import (
   create_customer_info,
@@ -12,6 +13,13 @@ from tests.unit.factories import (
   create_product,
   customer_with_service,
 )
+
+
+def _set_company_mails(order, mails):
+  with Session() as session:
+    company = session.get(Company, order.company_id)
+    company.anomaly_emails = mails
+    session.commit()
 
 
 def test_mailer_check_is_disabled_in_dev(monkeypatch):
@@ -46,11 +54,12 @@ def test_mailer_check_sends_for_not_delivered(db, monkeypatch, tmp_path):
   monkeypatch.setattr(mailer, 'get_full_path', lambda *_: str(tmp_path))
   (tmp_path / 'foto.jpg').write_bytes(b'contenuto-immagine')
   order = create_order(status=OrderStatus.NOT_DELIVERED, customer_note='citofonare due volte')
+  _set_company_mails(order, ['anomalie@example.com'])
   create(Photo, {'order_id': order.id, 'link': 'http://x/foto.jpg'})
 
   mailer_check(order, {'status': OrderStatus.NOT_DELIVERED}, 'Cliente assente')
 
-  assert len(sent) == len(mailer.MAILS)
+  assert [mail for mail, *_ in sent] == ['anomalie@example.com']
   _, content, subject, attachments = sent[0]
   assert '❌' in subject
   assert 'non completato' in subject
@@ -106,11 +115,12 @@ def test_get_mails_includes_customer_email_in_prod(db, monkeypatch):
   create_customer_info(customer, email='negozio@example.com')
   order = create_order()
   create_product(order, service_user)
+  _set_company_mails(order, ['anomalie@example.com'])
 
   mails = get_mails(order)
 
   assert 'negozio@example.com' in mails
-  assert set(mailer.MAILS) <= set(mails)
+  assert 'anomalie@example.com' in mails
 
 
 def test_get_mails_includes_customer_notification_email_in_prod(db, monkeypatch):
@@ -141,7 +151,7 @@ def test_get_mails_skips_missing_customer_emails_in_prod(db, monkeypatch):
 def test_get_mails_in_dev_returns_static_list(monkeypatch):
   monkeypatch.setattr(mailer, 'IS_DEV', True)
 
-  assert get_mails(None) == mailer.MAILS
+  assert get_mails(None) == mailer.DEV_MAILS
 
 
 def test_get_user_mail_finds_customer_info(db):
@@ -152,3 +162,32 @@ def test_get_user_mail_finds_customer_info(db):
 
   assert get_user_mail(order).email == 'pv@example.com'
   assert get_user_mail(create_order()) is None
+
+
+def test_get_mails_without_company_addresses_uses_only_the_customer(db, monkeypatch):
+  monkeypatch.setattr(mailer, 'IS_DEV', False)
+  customer, _, service_user, _ = customer_with_service()
+  create_customer_info(customer, email='negozio@example.com')
+  order = create_order()
+  create_product(order, service_user)
+  _set_company_mails(order, None)
+
+  assert get_mails(order) == ['negozio@example.com']
+
+
+def test_signature_is_built_from_the_company_legal_data():
+  company = Company(
+    name='Breve', legal_name='Ragione <Sociale> SRL', address='Via Test 1', city='Bari (BA)', vat_number='123'
+  )
+
+  signature = build_signature(company)
+
+  assert signature['text'] == '--\nHubstra\nRagione <Sociale> SRL\nSede legale: Via Test 1, Bari (BA)\nP. IVA 123'
+  assert 'Ragione &lt;Sociale&gt; SRL' in signature['html']
+  assert 'Italco' not in signature['text']
+
+
+def test_signature_without_legal_data_falls_back_to_the_company_name():
+  signature = build_signature(Company(name='Solo Nome'))
+
+  assert signature['text'] == '--\nHubstra\nSolo Nome'
