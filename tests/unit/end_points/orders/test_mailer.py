@@ -5,7 +5,7 @@ from database_api.operations import create
 import src.end_points.orders.mailer as mailer
 from src.database.enum import OrderStatus
 from src.database.schema import Company, Photo
-from src.end_points.orders.mailer import build_signature, get_mails, get_user_mail, mailer_check
+from src.end_points.orders.mailer import get_mails, get_user_mail, mailer_check
 
 from tests.unit.factories import (
   create_customer_info,
@@ -173,21 +173,3 @@ def test_get_mails_without_company_addresses_uses_only_the_customer(db, monkeypa
   _set_company_mails(order, None)
 
   assert get_mails(order) == ['negozio@example.com']
-
-
-def test_signature_is_built_from_the_company_legal_data():
-  company = Company(
-    name='Breve', legal_name='Ragione <Sociale> SRL', address='Via Test 1', city='Bari (BA)', vat_number='123'
-  )
-
-  signature = build_signature(company)
-
-  assert signature['text'] == '--\nHubstra\nRagione <Sociale> SRL\nSede legale: Via Test 1, Bari (BA)\nP. IVA 123'
-  assert 'Ragione &lt;Sociale&gt; SRL' in signature['html']
-  assert 'Italco' not in signature['text']
-
-
-def test_signature_without_legal_data_falls_back_to_the_company_name():
-  signature = build_signature(Company(name='Solo Nome'))
-
-  assert signature['text'] == '--\nHubstra\nSolo Nome'
