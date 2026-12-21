@@ -9,23 +9,25 @@ from database_api import Session
 from .queries import get_order_photos
 from ... import STATIC_FOLDER
 from ...database.enum import OrderStatus
-from ...database.schema import Order, User, CustomerUserInfo, ServiceUser, Product
+from ...database.schema import Company, Order, User, CustomerUserInfo, ServiceUser, Product
 
 
-MAILS = (
-  ['coppolagabriele973@gmail.com']
-  if not IS_DEV
-  else ['coppolagabriele973@gmail.com', 'colasanto.giovanni.inf@gmail.com']
-)
+DEV_MAILS = ['coppolagabriele973@gmail.com', 'colasanto.giovanni.inf@gmail.com']
+
+
+def get_company(order: Order) -> Company | None:
+  with Session() as session:
+    return session.get(Company, order.company_id)
 
 
 def get_mails(order: Order):
   if IS_DEV:
-    return MAILS
-  else:
-    user_info = get_user_mail(order)
-    customer_mails = [user_info.email, user_info.notification_email] if user_info else []
-    return list(set(MAILS + [mail for mail in customer_mails if mail]))
+    return DEV_MAILS
+  company = get_company(order)
+  company_mails = (company.anomaly_emails or []) if company else []
+  user_info = get_user_mail(order)
+  customer_mails = [user_info.email, user_info.notification_email] if user_info else []
+  return list(set(company_mails + [mail for mail in customer_mails if mail]))
 
 
 def mailer_check(order: Order, data: dict, motivation: str | None):

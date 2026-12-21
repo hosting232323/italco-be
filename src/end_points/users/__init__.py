@@ -24,6 +24,14 @@ from .queries import (
 user_bp = Blueprint('user_bp', __name__)
 
 
+def _public_company(company):
+  # Il login arriva a tutti i ruoli: gli indirizzi che ricevono le mail di anomalia
+  # non servono a chi si collega e restano fuori.
+  if not company:
+    return None
+  return {key: value for key, value in company.to_dict().items() if key != 'anomaly_emails'}
+
+
 def _generate_password(length=12) -> str:
   alphabet = string.ascii_letters + string.digits
   return ''.join(secrets.choice(alphabet) for _ in range(length))
@@ -130,7 +138,7 @@ def login():
   extra = {
     'user_id': user.id,
     'role': user.role.value,
-    'company': user.company.to_dict() if user.company else None,
+    'company': _public_company(user.company),
     'automatic_planning': user.automatic_planning,
   }
   response = auth.login_response(user, extra, verify=verify)

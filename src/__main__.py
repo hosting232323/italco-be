@@ -1,4 +1,3 @@
-import os
 from flask import request
 from .database.schema import User
 from .database.enum import UserRole
@@ -106,14 +105,6 @@ app.register_blueprint(customer_rules_bp, url_prefix='/customer-rule')
 app.register_blueprint(customer_group_bp, url_prefix='/customer-group')
 app.register_blueprint(geographic_zone_bp, url_prefix='/geographic-zone')
 app.register_blueprint(collection_point_bp, url_prefix='/collection-point')
-
-# L'assistente Chatty manda gli ordini a OpenAI e non e' piu' in uso: non si collega
-# all'app (e il modulo non viene nemmeno importato, quindi OPENAI_KEY non serve) se non con
-# CHATTY_ENABLED=1. Il codice resta in end_points/chatty.py.
-if os.environ.get('CHATTY_ENABLED') == '1':
-  from .end_points.chatty import chatty_bp
-
-  app.register_blueprint(chatty_bp, url_prefix='/chatty')
 
 
 set_database(DATABASE_URL)

@@ -9,7 +9,6 @@ dependencies = [
   "pandas",
   "openpyxl",
   "hashids",
-  "openai",
   "python-telegram-bot",
   "gunicorn",
   "SQLAlchemy<2.1",
