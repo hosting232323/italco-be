@@ -4,7 +4,7 @@ from flask import request, Blueprint
 
 from api.email import send_email
 from database_api.operations import create
-from .orders.mailer import MAILS
+from api.settings import IS_DEV
 from ..database.schema import Mail
 from ..rate_limit import limiter
 
@@ -13,11 +13,13 @@ demo_request_bp = Blueprint('demo_request_bp', __name__)
 
 # Destinatari delle richieste. Il destinatario non arriva mai dal client (a
 # differenza di /send-mail di generic-be): l'endpoint e' pubblico e altrimenti
-# sarebbe un relay aperto. Senza variabile valgono gli indirizzi operativi
-# gia' usati per le email degli ordini.
+# sarebbe un relay aperto. Senza variabile valgono gli indirizzi operativi di sempre.
+DEFAULT_DEMO_REQUEST_EMAILS = (
+  ['coppolagabriele973@gmail.com', 'colasanto.giovanni.inf@gmail.com'] if IS_DEV else ['coppolagabriele973@gmail.com']
+)
 DEMO_REQUEST_EMAILS = [
   email.strip() for email in os.environ.get('DEMO_REQUEST_EMAILS', '').split(',') if email.strip()
-] or MAILS
+] or DEFAULT_DEMO_REQUEST_EMAILS
 
 RATE_LIMIT_MAX = 5
 
