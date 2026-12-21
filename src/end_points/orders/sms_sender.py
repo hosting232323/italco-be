@@ -1,7 +1,7 @@
 import os
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from flask import request
 from api.sms import send_sms
 from database_api import Session
@@ -10,6 +10,13 @@ from api.settings import IS_DEV
 from ... import allowed_origins
 from .queries import get_selling_point
 from ...database.schema import Order, OrderTrackingToken, ScheduleItem
+
+
+# Mittente di ogni SMS, uguale per tutte le attività.
+SMS_SENDER = 'Hubstra'
+
+# Giorni di validità del link di tracciamento dopo la data di consegna prevista.
+TRACKING_TOKEN_DAYS_AFTER_BOOKING = 7
 
 
 def format_time_slot(value) -> str:
@@ -23,7 +30,7 @@ def delay_sms_check(order: Order, schedule_item: ScheduleItem):
     send_sms(
       os.environ['VONAGE_API_KEY'],
       os.environ['VONAGE_API_SECRET'],
-      'Ares',
+      SMS_SENDER,
       order.addressee_contact,
       'HUBSTRA ITALCO.MI - Gentile Cliente, la consegna relativa al Punto Vendita: '
       f'{get_selling_point(order).nickname}, '
@@ -37,13 +44,16 @@ def delay_sms_check(order: Order, schedule_item: ScheduleItem):
 def create_order_tracking_token(order: Order) -> str:
   token = secrets.token_urlsafe(32)
   token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
+  today = datetime.now(timezone.utc).date()
+  # Vale fino a fine giornata, N giorni dopo la consegna prevista (mai prima di oggi + N).
+  last_day = max(order.booking_date or today, today) + timedelta(days=TRACKING_TOKEN_DAYS_AFTER_BOOKING)
   with Session() as session:
     session.add(
       OrderTrackingToken(
         company_id=order.company_id,
         order_id=order.id,
         token_hash=token_hash,
-        expires_at=datetime.now(timezone.utc) + timedelta(days=90),
+        expires_at=datetime.combine(last_day, time.max, tzinfo=timezone.utc),
       )
     )
     session.commit()

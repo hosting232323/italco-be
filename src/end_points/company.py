@@ -1,4 +1,5 @@
 import os
+import re
 import json
 
 from datetime import datetime
@@ -51,6 +52,11 @@ LEGAL_FIELDS = ALWAYS_REQUIRED_LEGAL + RAE_REQUIRED_LEGAL + ('tax_code',)
 # sulla company; a differenza loro è facoltativo, ma se si compila un estremo
 # va compilato anche l'altro, altrimenti la finestra non è una finestra.
 ACTIVITY_TIME_FIELDS = ('activity_start_time', 'activity_end_time')
+
+# Destinatari delle mail di anomalia: li imposta solo il super admin, sono parte del
+# contratto con l'attività e non dell'anagrafica.
+ANOMALY_EMAILS_MAX = 10
+EMAIL_PATTERN = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
 # Campi che l'admin modifica dalla pagina di configurazione: anagrafica e dati
 # legali (iscrizione Albo compresa). Moduli e prezzo restano del super admin.
@@ -134,6 +140,20 @@ def _legal_error(legal: dict, rae: bool) -> str | None:
   if missing:
     return f'Campi obbligatori mancanti: {", ".join(missing)}'
   return None
+
+
+def _clean_notification_settings(payload: dict, *, only_present: bool) -> tuple[dict, str | None]:
+  """Destinatari delle mail di anomalia. Lista vuota = nessun indirizzo dell'attività."""
+  settings = {}
+  if not only_present or 'anomaly_emails' in payload:
+    emails = payload.get('anomaly_emails') or []
+    if not isinstance(emails, list) or not all(isinstance(email, str) for email in emails):
+      return {}, 'Le email di anomalia devono essere una lista'
+    emails = [email.strip() for email in emails if email.strip()]
+    if len(emails) > ANOMALY_EMAILS_MAX or not all(EMAIL_PATTERN.match(email) for email in emails):
+      return {}, f'Le email di anomalia devono essere indirizzi validi, al massimo {ANOMALY_EMAILS_MAX}'
+    settings['anomaly_emails'] = emails or None
+  return settings, None
 
 
 def _price_error(payload: dict) -> str | None:
@@ -225,6 +245,9 @@ def create_company(_):
   time_error = time_error or _activity_times_error(activity_times)
   if time_error:
     return {'status': 'ko', 'message': time_error}
+  notification_settings, notification_error = _clean_notification_settings(payload, only_present=False)
+  if notification_error:
+    return {'status': 'ko', 'message': notification_error}
   # Una company appena creata non può ancora avere un luogo di smaltimento
   # (ci vuole il suo id): con rae=true in creazione il modulo si accenderebbe
   # senza che nessun luogo esista.
@@ -241,6 +264,7 @@ def create_company(_):
       'subscription_price_cents': payload.get('subscription_price_cents'),
       **legal,
       **activity_times,
+      **notification_settings,
     },
   )
 
@@ -344,6 +368,10 @@ def _update_company(company_id: int, restricted: bool):
     if not company:
       return {'status': 'ko', 'message': 'Company non trovata'}
 
+    notification_settings, notification_error = _clean_notification_settings(payload, only_present=True)
+    if notification_error:
+      return {'status': 'ko', 'message': notification_error}
+
     payment_error = _payment_error(company, payload)
     if payment_error:
       return {'status': 'ko', 'message': payment_error}
@@ -369,7 +397,7 @@ def _update_company(company_id: int, restricted: bool):
       if count_rae_disposal_places(company_id) == 0:
         return {'status': 'ko', 'message': RAE_WITHOUT_PLACE_ERROR}
 
-    changes = {'name': name, **legal, **activity_times}
+    changes = {'name': name, **legal, **activity_times, **notification_settings}
     if 'rae' in payload:
       changes['rae'] = payload['rae']
     if 'automatic_planning' in payload:

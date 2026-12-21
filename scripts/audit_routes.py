@@ -40,7 +40,7 @@ from src.database.enum import UserRole  # noqa: E402
 from src.end_points.users.session import create_jwt_token  # noqa: E402
 
 # Rotte che non ha senso colpire in massa: backup/ripristino toccano il disco e i servizi esterni.
-SKIP = re.compile(r'^/(static|backup|chatty)(/|$)')
+SKIP = re.compile(r'^/(static|backup)(/|$)')
 BAD_VALUES = ['abc', '-1', '99999999999999999999', "1' OR '1'='1"]
 IGNORED_EXCEPTIONS = {'NotFound', 'Forbidden', 'Unauthorized', 'BadRequest', 'MethodNotAllowed', 'UnsupportedMediaType'}
 BODIES = [{}, {'id': None}, {'products': 'x', 'dpc': 'not-a-date', 'cap': 123}, [1, 2, 3]]

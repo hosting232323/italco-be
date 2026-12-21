@@ -20,7 +20,7 @@ from ...utils.caps import get_lat_lon_by_address, remember_address_coordinates
 from database_api.operations import create, update, get_by_id, delete
 from .queries import query_orders, format_query_result, get_order_by_tracking_token, annotate_schedule_times
 from ...database.enum import OrderStatus, UserRole, OrderType, EuronicsStatus, ScheduleItemUserType
-from ...database.schema import User, Order, DeliveryUserInfo, ServiceUser, CollectionPoint
+from ...database.schema import Company, User, Order, DeliveryUserInfo, ServiceUser, CollectionPoint
 from .clone import format_data_cloning_order, update_cloned_order, query_products, reschedule_products
 from ..schedule.queries import (
   get_schedule_item_by_order,
@@ -337,6 +337,9 @@ def get_public_order(token: str):
     )
     if key in full_order
   }
+  with Session() as session:
+    company = session.get(Company, order.company_id)
+    public_order['company_name'] = (company.legal_name or company.name) if company else None
   public_order['user'] = {
     'nickname': full_order.get('user', {}).get('nickname'),
     'name': full_order.get('user', {}).get('name'),

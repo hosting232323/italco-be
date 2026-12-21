@@ -97,6 +97,11 @@ class Company(BaseEntity):
   activity_start_time = Column(Time)
   activity_end_time = Column(Time)
 
+  # Indirizzi che ricevono le mail di ordine non consegnato, da rischedulare, in
+  # ritardo o con anomalia, decisi dal super admin. NULL = nessun indirizzo
+  # dell'attività (restano quelli del cliente dell'ordine).
+  anomaly_emails = Column(JSON)
+
 
 class CompanySubscription(BaseEntity):
   # Abbonamento Stripe dell'attività, una riga per company. Tabella a parte e
@@ -667,16 +672,6 @@ class CustomerRule(BaseItalcoEntity):
   user_id = Column(Integer, ForeignKey('user.id'), nullable=False)
 
   user = relationship('User', back_populates='customer_rule')
-
-
-class Chatty(BaseEntity):
-  __tablename__ = 'chatty'
-
-  thread_id = Column(String, nullable=False)
-  # Chi ha aperto la conversazione: solo lui puo' rileggerla o continuarla.
-  # Nullable per i thread nati prima della colonna, che restano senza
-  # proprietario e quindi non piu' accessibili.
-  user_id = Column(Integer, ForeignKey('user.id', ondelete='CASCADE'), nullable=True, index=True)
 
 
 class Carrier(BaseEntity):

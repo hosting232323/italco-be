@@ -20,7 +20,6 @@ def test_all_blueprints_are_registered(app):
     '/rae',
     '/user',
     '/order',
-    '/chatty',
     '/import',
     '/export',
     '/service',
