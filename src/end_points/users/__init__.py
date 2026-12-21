@@ -162,6 +162,18 @@ def reset_password(_, id):
   return {'status': 'ok', 'password': password}
 
 
+@user_bp.route('<id>/unlock', methods=['POST'])
+@flask_session_authentication([UserRole.SUPER_ADMIN], tenant_required=False)
+def unlock_user(_, id):
+  # Sblocco del login dopo troppi tentativi sbagliati. Serve soprattutto per gli
+  # admin, la cui password non può essere reimpostata da altri admin.
+  user = get_user_by_id_unscoped(int(id))
+  if not user:
+    return {'status': 'ko', 'message': 'Utente non trovato'}
+  limiter.unlock_account(user.nickname)
+  return {'status': 'ok'}
+
+
 @user_bp.route('refresh', methods=['POST'])
 def refresh():
   previous_payload = get_token_payload()

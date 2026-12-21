@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy.orm import joinedload
 from database_api import Session, scope, current_scope
 
@@ -103,6 +105,12 @@ def is_company_blocked(company_id: int = None) -> bool:
 # è la copia che prova cosa ha accettato chi ha una riga in terms_acceptance.
 # Chi ha accettato una versione diversa da questa deve accettare di nuovo.
 TERMS_VERSION = '2026-12-01'
+# Da quando la nuova versione blocca gli admin che non l'hanno accettata: prima di
+# questa data, chi ha già accettato una versione precedente può chiudere la finestra
+# e continua con quella (§18 dei Termini: 30 giorni di preavviso). Va spostata in
+# avanti di almeno 30 giorni ogni volta che si cambia TERMS_VERSION. Chi non ha mai
+# accettato nulla è bloccato comunque: non ha una versione precedente a cui appoggiarsi.
+TERMS_EFFECTIVE_DATE = date(2026, 12, 1)
 
 
 def has_accepted_current_terms(company_id: int = None) -> bool:
@@ -118,4 +126,19 @@ def has_accepted_current_terms(company_id: int = None) -> bool:
       .filter_by(company_id=company_id, terms_version=TERMS_VERSION, specific_clauses_approved=True)
       .first()
       is not None
+    )
+
+
+def terms_block_required(company_id: int = None) -> bool:
+  """Il backend deve fermare gli admin dell'attività: versione corrente non accettata e già in vigore."""
+  if has_accepted_current_terms(company_id):
+    return False
+  if date.today() >= TERMS_EFFECTIVE_DATE:
+    return True
+
+  if company_id is None:
+    company_id = current_scope().get('company_id')
+  with Session() as session:
+    return (
+      session.query(TermsAcceptance.id).filter_by(company_id=company_id, specific_clauses_approved=True).first() is None
     )
