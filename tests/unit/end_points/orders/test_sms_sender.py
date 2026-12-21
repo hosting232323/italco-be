@@ -83,7 +83,7 @@ def test_delay_sms_check_sends_message_with_slot(app, db, monkeypatch):
 
   assert len(sent) == 1
   key, secret, sender, contact, message = sent[0]
-  assert (key, secret, sender, contact) == ('key', 'secret', 'HUBSTRA ITALCO.MI', '+391112223')
+  assert (key, secret, sender, contact) == ('key', 'secret', 'Hubstra', '+391112223')
   assert message.startswith('HUBSTRA ITALCO.MI - Gentile Cliente')
   assert 'riprogrammata' in message
   assert '09:00' in message and '11:00' in message

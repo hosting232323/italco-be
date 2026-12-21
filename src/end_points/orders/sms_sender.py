@@ -12,8 +12,8 @@ from .queries import get_selling_point
 from ...database.schema import Order, OrderTrackingToken, ScheduleItem
 
 
-# Mittente e apertura del testo di ogni SMS: sempre questo nome, per tutte le attività.
-SMS_SENDER = 'HUBSTRA ITALCO.MI'
+# Mittente di ogni SMS, uguale per tutte le attività.
+SMS_SENDER = 'Hubstra'
 
 # Giorni di validità del link di tracciamento dopo la data di consegna prevista.
 TRACKING_TOKEN_DAYS_AFTER_BOOKING = 7
@@ -32,7 +32,7 @@ def delay_sms_check(order: Order, schedule_item: ScheduleItem):
       os.environ['VONAGE_API_SECRET'],
       SMS_SENDER,
       order.addressee_contact,
-      f'{SMS_SENDER} - Gentile Cliente, la consegna relativa al Punto Vendita: '
+      'HUBSTRA ITALCO.MI - Gentile Cliente, la consegna relativa al Punto Vendita: '
       f'{get_selling_point(order).nickname}, '
       f'è stata riprogrammata per il {order.booking_date}, fascia {format_time_slot(schedule_item.start_time_slot)}'
       f" - {format_time_slot(schedule_item.end_time_slot)}. Riceverà un preavviso di 30 minuti prima dell'arrivo. "
