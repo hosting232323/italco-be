@@ -93,6 +93,17 @@ TEST_DISPOSAL_PLACE = {
 
 
 @pytest.fixture(autouse=True)
+def _login_open(monkeypatch):
+  """Il login è bloccato fisso nel codice: i test lo riaprono per poter entrare.
+
+  Solo tests/unit/end_points/users/test_login_blocked.py lo rimette a True.
+  """
+  import src.end_points.users as users
+
+  monkeypatch.setattr(users, 'LOGIN_BLOCKED', False)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_network(monkeypatch):
   """Nessuna chiamata vera a Nominatim/OSRM dai test.
 

@@ -167,6 +167,8 @@ def backend_server(backend_url: str, database_engine):
     '-c',
     (
       'import os; from src.__main__ import app; '
+      # Il login è bloccato fisso in produzione: i test browser devono entrare.
+      'import src.end_points.users as users; users.LOGIN_BLOCKED = False; '
       'app.run(host=os.environ.get("E2E_BACKEND_HOST", "127.0.0.1"), '
       'port=int(os.environ["LOCAL_PORT"]), debug=False, use_reloader=False)'
     ),
