@@ -23,6 +23,14 @@ from .queries import (
 
 user_bp = Blueprint('user_bp', __name__)
 
+# Accesso alla piattaforma sospeso per tutti, dal frontend e dall'app Delivery,
+# super admin compreso: il login non apre sessioni e il refresh non rinnova
+# quelle già aperte, così chi è collegato esce alla scadenza dell'access token.
+# Per riaprire serve una nuova MR che lo rimetta a False. I test lo spengono
+# (tests/unit/conftest.py, tests/e2e/conftest.py) tranne quelli del blocco.
+LOGIN_BLOCKED = True
+LOGIN_BLOCKED_MESSAGE = 'Accesso alla piattaforma sospeso.'
+
 
 def _public_company(company):
   # Il login arriva a tutti i ruoli: gli indirizzi che ricevono le mail di anomalia
@@ -115,6 +123,8 @@ def update_user(_, id):
 
 @user_bp.route('login', methods=['POST'])
 def login():
+  if LOGIN_BLOCKED:
+    return {'status': 'ko', 'message': LOGIN_BLOCKED_MESSAGE}
   password = request.json['password']
   # Copia-incolla e tastiere mobili lasciano spazi in coda al nome utente, anche
   # non separabili (NBSP): str.strip() li toglie tutti, il confronto resta esatto.
@@ -184,6 +194,9 @@ def unlock_user(_, id):
 
 @user_bp.route('refresh', methods=['POST'])
 def refresh():
+  if LOGIN_BLOCKED:
+    # Stessa risposta di una sessione scaduta: frontend e app tornano al login.
+    return {'status': 'session', 'message': LOGIN_BLOCKED_MESSAGE}, 401
   previous_payload = get_token_payload()
   user_id = previous_payload.get('sub')
   if user_id is not None:
