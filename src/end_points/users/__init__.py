@@ -23,12 +23,12 @@ from .queries import (
 
 user_bp = Blueprint('user_bp', __name__)
 
-# Accesso alla piattaforma sospeso per tutti, dal frontend e dall'app Delivery,
+# Interruttore per sospendere l'accesso a tutti, dal frontend e dall'app Delivery,
 # super admin compreso: il login non apre sessioni e il refresh non rinnova
 # quelle già aperte, così chi è collegato esce alla scadenza dell'access token.
-# Per riaprire serve una nuova MR che lo rimetta a False. I test lo spengono
-# (tests/unit/conftest.py, tests/e2e/conftest.py) tranne quelli del blocco.
-LOGIN_BLOCKED = True
+# Si cambia con una MR (True = piattaforma chiusa). I test lo fissano
+# (tests/unit/conftest.py, tests/e2e/conftest.py), quelli del blocco lo accendono.
+LOGIN_BLOCKED = False
 LOGIN_BLOCKED_MESSAGE = 'Accesso alla piattaforma sospeso.'
 
 
