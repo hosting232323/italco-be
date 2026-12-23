@@ -1,4 +1,4 @@
-"""Accesso alla piattaforma sospeso: nessuno entra, nemmeno chi era già collegato."""
+"""Interruttore che sospende l'accesso: acceso, nessuno entra, nemmeno chi era già collegato."""
 
 import ast
 from pathlib import Path
@@ -13,7 +13,7 @@ from src.database.enum import UserRole
 from tests.unit.factories import create_super_admin, create_user
 
 
-def test_login_is_blocked_by_default_in_the_code():
+def test_login_is_open_by_default_in_the_code():
   # La conftest lo spegne per gli altri test: qui si legge il valore scritto nel sorgente.
   tree = ast.parse(Path(users_endpoints.__file__).read_text(encoding='utf-8'))
   values = [
@@ -21,7 +21,7 @@ def test_login_is_blocked_by_default_in_the_code():
     for node in tree.body
     if isinstance(node, ast.Assign) and any(getattr(t, 'id', None) == 'LOGIN_BLOCKED' for t in node.targets)
   ]
-  assert values == [True]
+  assert values == [False]
 
 
 @pytest.fixture
