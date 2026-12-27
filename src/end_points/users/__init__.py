@@ -28,7 +28,7 @@ user_bp = Blueprint('user_bp', __name__)
 # quelle già aperte, così chi è collegato esce alla scadenza dell'access token.
 # Si cambia con una MR (True = piattaforma chiusa). I test lo fissano
 # (tests/unit/conftest.py, tests/e2e/conftest.py), quelli del blocco lo accendono.
-LOGIN_BLOCKED = False
+LOGIN_BLOCKED = True
 LOGIN_BLOCKED_MESSAGE = 'Accesso alla piattaforma sospeso.'
 
 
